@@ -110,7 +110,7 @@
 </style>
 </head>
 <body>
-<div id="dropzone"><div class="drop-inner"><div class="t">松开即可导入文件</div><div class="d">支持 .xlsx / .xls / .csv</div></div></div>
+<div id="dropzone"><div class="drop-inner"><div class="t">松开即可导入文件</div><div class="d">支持 .xlsx / .xls / .csv / .txt / .tsv，也可从 Excel 直接粘贴</div></div></div>
 <header>
   <h1>重量波动折线图分析</h1>
   <span class="tag">离线版 · 数据不出本机</span>
@@ -125,7 +125,7 @@
         <div class="field">
           <label>数据文件</label>
           <label class="btn filebtn">选择 Excel 文件
-            <input type="file" id="file" accept=".xlsx,.xls,.csv" />
+            <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt,.tsv" />
           </label>
           <div class="drop-hint hidden" id="dropHint">拖到页面任意位置也可导入</div>
         </div>
@@ -208,6 +208,7 @@
 
     </div>
     <div class="hint" id="baselineHint" style="margin-top:7px;">点「点选基准」或图表顶部图标，然后在图上点一下选定基准时间；「设定重量」用于算偏差比例。</div>
+    <div class="hint" style="margin-top:4px;">文本表格自动识别逗号 / Tab（Excel 复制粘贴）/ 分号 / 竖线分隔。在 Excel 里选中区域 Ctrl+C，回到页面 Ctrl+V 即可直接导入。</div>
     <div class="hint" id="dragLog" style="margin-top:4px; color:#8a93a3; display:none;">拖拽日志：等待拖入文件…</div>
   </div>
 

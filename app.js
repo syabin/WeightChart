@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-11-04g';
+  var APP_VERSION = '2026-11-23a';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -69,7 +69,8 @@
     colCount: 0,
     source: 'xlsx',      // 'xlsx' | 'csv'：解析来源；CSV 走轻量文本解析以避开 XLSX 巨型对象 OOM
     header: null,        // 表头行（Array）或 null；列下拉标签共用，替代 rows[0]
-    csvLines: null       // CSV 原始行数组（字符串）；改列时重解析用，XLSX 路径恒为 null
+    csvLines: null,      // CSV 原始行数组（字符串）；改列时重解析用，XLSX 路径恒为 null
+    csvDelimiter: ','    // 文本数据实际分隔符（自动识别：逗号 / Tab / 分号 / 竖线）
   };
 
   var chart = null;
@@ -395,14 +396,18 @@
 
   // ---------- CSV 轻量解析（纯性能优化：绕开 XLSX，避免巨文件 OOM） ----------
   function isCsvFile(name, buf) {
-    if (name && /\.csv$/i.test(name)) return true;
-    // XLSX/XLS 是 ZIP（PK\x03\x04）；其余（含纯文本 CSV）按 CSV 解析
+    // .csv / .txt / .tsv 都走轻量文本解析（Excel「文本(制表符分隔)」另存为 .txt 常见）
+    if (name && /\.(csv|txt|tsv)$/i.test(name)) return true;
+    // XLSX/XLS 是 ZIP（PK\x03\x04）；其余（含纯文本表格）按文本解析
     if (buf && buf.byteLength >= 2 && buf[0] === 0x50 && buf[1] === 0x4B) return false;
     return true;
   }
 
-  // 简单 CSV 行解析：处理双引号转义（"" 表示字面引号，引号内逗号保留）
-  function splitCsvLine(line) {
+  // 通用分隔文本行解析：支持逗号 / Tab / 分号 / 竖线，处理双引号转义
+  // （"" 表示字面引号；引号内的分隔符保留，不被当作列分隔）
+  // delim 省略时沿用 state.csvDelimiter（由 detectDelimiter 自动识别，默认逗号）
+  function splitCsvLine(line, delim) {
+    var d = delim || state.csvDelimiter || ',';
     var out = [], cur = '', inQ = false;
     for (var i = 0; i < line.length; i++) {
       var ch = line[i];
@@ -411,12 +416,60 @@
         else cur += ch;
       } else {
         if (ch === '"') inQ = true;
-        else if (ch === ',') { out.push(cur); cur = ''; }
+        else if (ch === d) { out.push(cur); cur = ''; }
         else cur += ch;
       }
     }
     out.push(cur);
     return out;
+  }
+
+  // 统计一行中「引号外」的分隔符个数（引号内的逗号/Tab 不算列分隔）
+  function countOutsideQuotes(line, d) {
+    var n = 0, inQ = false;
+    for (var i = 0; i < line.length; i++) {
+      var ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') i++;
+        else inQ = !inQ;
+      } else if (!inQ && ch === d) n++;
+    }
+    return n;
+  }
+
+  // 自动识别分隔符：先看首行（表头或首条数据）引号外的分隔符数量，
+  // 首行看不出来再用前 20 行累计。Excel 直接粘贴的文本是 Tab 分隔。
+  function detectDelimiter(lines) {
+    var delims = ['\t', ',', ';', '|'];
+    var first = lines[0] || '';
+    var counts = delims.map(function (d) { return countOutsideQuotes(first, d); });
+    var idx = -1, best = 0, i;
+    for (i = 0; i < delims.length; i++) {
+      if (counts[i] > best) { best = counts[i]; idx = i; }
+    }
+    if (idx >= 0) {
+      // Tab 与逗号同时出现时优先 Tab：Excel 粘贴板里逗号常是数字千分位（如 1,234）
+      if (counts[0] > 0 && counts[1] > 0 && best === counts[1]) return '\t';
+      return delims[idx];
+    }
+    var totals = [0, 0, 0, 0];
+    var scan = Math.min(lines.length, 20);
+    for (var j = 0; j < scan; j++) {
+      for (var k = 0; k < delims.length; k++) totals[k] += countOutsideQuotes(lines[j], delims[k]);
+    }
+    idx = -1; best = 0;
+    for (i = 0; i < delims.length; i++) {
+      if (totals[i] > best) { best = totals[i]; idx = i; }
+    }
+    return idx >= 0 ? delims[idx] : ',';
+  }
+
+  function delimName(d) {
+    if (d === '\t') return 'Tab';
+    if (d === ',') return '逗号';
+    if (d === ';') return '分号';
+    if (d === '|') return '竖线';
+    return d;
   }
 
   function guessCsvColumns(header) {
@@ -436,16 +489,32 @@
 
   function parseCsv(buf, name) {
     try {
-      var text = new TextDecoder('utf-8').decode(new Uint8Array(buf));
+      ingestCsvText(new TextDecoder('utf-8').decode(new Uint8Array(buf)), name);
+    } catch (err) {
+      logDrag('✗ CSV 解码失败：' + err.message, true);
+      alert('读取文件失败：' + err.message);
+    }
+  }
+
+  // 从剪贴板文本导入：Excel 选中单元格 Ctrl+C 后，剪贴板里是 Tab 分隔文本
+  function parseCsvText(text, name) {
+    ingestCsvText(text, name);
+  }
+
+  // 文件与剪贴板共用的文本表格解析入口
+  function ingestCsvText(text, name) {
+    try {
       if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);   // 去 BOM
       var lines = text.split(/\r?\n/);
       text = null;   // 释放原始字符串，仅保留行数组
       while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
-      if (!lines.length) { alert('文件为空'); return; }
-      var header = splitCsvLine(lines[0]);
+      if (!lines.length) { alert('数据为空'); return; }
+      var delim = detectDelimiter(lines);
+      state.csvDelimiter = delim;
+      var header = splitCsvLine(lines[0], delim);
       var cc = header.length;
       var scan = Math.min(lines.length, 1000);
-      for (var i = 1; i < scan; i++) { var cnt = splitCsvLine(lines[i]).length; if (cnt > cc) cc = cnt; }
+      for (var i = 1; i < scan; i++) { var cnt = splitCsvLine(lines[i], delim).length; if (cnt > cc) cc = cnt; }
       state.colCount = cc;
       var t0 = parseTime(header[0]);
       var w0 = parseWeight(header[1]);
@@ -471,6 +540,7 @@
       if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
         return;
       }
+      logDrag('✓ 解析完成：' + name + '（分隔符：' + delimName(delim) + '，' + lines.length + ' 行）');
       updateAll();
     } catch (err) {
       logDrag('✗ CSV 解析失败：' + err.message, true);
@@ -486,7 +556,7 @@
     var start = state.hasHeader ? 1 : 0;
     var out = [];
     for (var i = start; i < lines.length; i++) {
-      var p = splitCsvLine(lines[i]);
+      var p = splitCsvLine(lines[i], state.csvDelimiter);
       if (!p.length) continue;
       var t = parseTime(p[tCol]);
       var w = parseWeight(p[wCol]);
@@ -1507,7 +1577,7 @@
   var dragDepth = 0;
   function bindDropzone() {
     var dz = $('dropzone');
-    var accepts = /\.(xlsx|xls|csv)$/i;
+    var accepts = /\.(xlsx|xls|csv|txt|tsv)$/i;
     document.addEventListener('dragenter', function (e) {
       e.preventDefault(); e.stopPropagation();
       dragDepth++;
@@ -1588,20 +1658,50 @@
       return false;
     }
 
-    // 兜底入口：在资源管理器 Ctrl+C 复制文件 → 页面里 Ctrl+V 粘贴导入
+    // 兜底入口：Ctrl+V 粘贴导入
+    //  1) 资源管理器里 Ctrl+C 复制的文件 → 走文件读取
+    //  2) Excel 里选中单元格 Ctrl+C → 剪贴板是 Tab 分隔文本 → 直接当表格导入
     // （Windows 下浏览器以管理员身份运行、或企业策略禁用跨窗口拖放时，拖拽会失效，粘贴仍可用）
     document.addEventListener('paste', function (e) {
       try {
         var cd = e.clipboardData;
-        if (!cd || !cd.files || !cd.files.length) return;   // 粘贴的是文本/表格，不处理
-        var f = null;
-        for (var i = 0; i < cd.files.length; i++) {
-          if (accepts.test(cd.files[i].name || '')) { f = cd.files[i]; break; }
+        if (!cd) return;
+
+        // 1) 粘贴的是文件
+        if (cd.files && cd.files.length) {
+          var f = null;
+          for (var i = 0; i < cd.files.length; i++) {
+            if (accepts.test(cd.files[i].name || '')) { f = cd.files[i]; break; }
+          }
+          if (!f) { logDrag('✗ 粘贴的文件类型不支持：' + (cd.files[0].name || '未知')); return; }
+          logDrag('✓ 粘贴导入：' + f.name);
+          handleFile(f);
+          return;
         }
-        if (!f) { logDrag('✗ 粘贴的文件类型不支持：' + (cd.files[0].name || '未知')); return; }
-        logDrag('✓ 粘贴导入：' + f.name);
-        handleFile(f);
-      } catch (err) { logDrag('✗ 粘贴处理出错：' + err.message); }
+
+        // 2) 粘贴的是文本：别干扰页面上的输入框（坐标轴、阈值等）
+        var el = e.target;
+        while (el && el !== document) {
+          if (el.nodeType === 1) {
+            var tag = el.tagName.toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable) return;
+          }
+          el = el.parentNode;
+        }
+
+        var text = cd.getData('text/plain') || '';
+        if (!text.trim()) return;
+        var rows = text.split(/\r?\n/).filter(function (r) { return r.trim() !== ''; });
+        var hasTab = text.indexOf('\t') >= 0;
+        var hasDelim = hasTab || rows.some(function (r) { return /[,;|]/.test(r); });
+        if (!hasDelim) return;                    // 普通文字，不是表格
+        if (rows.length < 2 && !hasTab) return;   // 单列数据无法分时间/重量两列
+
+        e.preventDefault();
+        logDrag('✓ 粘贴表格数据：' + rows.length + ' 行');
+        showFileName('剪贴板粘贴 · ' + rows.length + ' 行');
+        parseCsvText(text, '剪贴板粘贴 · ' + rows.length + ' 行');
+      } catch (err) { logDrag('✗ 粘贴处理出错：' + err.message, true); }
     });
   }
 
