@@ -25,9 +25,13 @@
   header .tag{font-size:11px; color:var(--muted); background:var(--accent-soft); padding:2px 8px; border-radius:20px;}
   .wrap{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px; padding:10px 14px 12px; max-width:1700px; width:100%; margin:0 auto;}
   .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px;}
-  /* 控件区：无标题、紧凑、竖线分隔 */
-  .controls{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:flex-start;}
-  .blk{display:flex; gap:9px; align-items:flex-start;}
+  /* 控件区：按功能分组，每组一张小卡片，组内横排；宽度固定，不随选中内容长短变化 */
+  .controls{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:stretch;}
+  .grp{border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; display:flex; flex-direction:column; gap:5px;}
+  .grp>.cap{font-size:10.5px; color:var(--muted); font-weight:650; white-space:nowrap; letter-spacing:.3px;}
+  .grp-body{display:flex; gap:7px; align-items:center; flex-wrap:nowrap;}
+  .ilab{font-size:11px; color:var(--muted); white-space:nowrap;}
+  .inline-set{display:inline-flex; gap:5px; align-items:center; white-space:nowrap;}
   .vsep{width:1px; align-self:stretch; background:var(--line);}
   .field{display:flex; flex-direction:column; gap:3px; min-width:0;}
   .field>label{font-size:11px; color:var(--muted); font-weight:600; white-space:nowrap;}
@@ -35,6 +39,9 @@
     height:28px; border:1px solid var(--line); border-radius:7px; padding:0 8px; font-size:12.5px;
     background:#fff; color:var(--ink); min-width:82px; outline:none;
   }
+  select{width:230px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden;}
+  select#sheet{width:170px;}
+  .num-s{width:70px; min-width:70px; padding:0 6px;}
   select:focus, input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
   .btn{
     height:28px; display:inline-flex; align-items:center; justify-content:center;
@@ -113,7 +120,6 @@
 <div id="dropzone"><div class="drop-inner"><div class="t">松开即可导入文件</div><div class="d">支持 .xlsx / .xls / .csv / .txt / .tsv，也可从 Excel 直接粘贴</div></div></div>
 <header>
   <h1>重量波动折线图分析</h1>
-  <span class="tag">离线版 · 数据不出本机</span>
   <span class="tag" id="appVer">v—</span>
 </header>
 
@@ -121,94 +127,78 @@
   <div class="card">
     <div class="controls">
 
-      <div class="blk">
-        <div class="field">
-          <label>数据文件</label>
+      <div class="grp">
+        <div class="cap">数据文件</div>
+        <div class="grp-body">
           <label class="btn filebtn">选择 Excel 文件
             <input type="file" id="file" accept=".xlsx,.xls,.csv,.txt,.tsv" />
           </label>
+          <label class="chk"><input type="checkbox" id="hasHeader" /> 首行是表头</label>
+          <div class="inline-set" id="sheetField" style="display:none;">
+            <span class="ilab">工作表</span><select id="sheet"></select>
+          </div>
+          <div class="inline-set" id="fileName" style="display:none;">
+            <div class="recent-wrap" id="recentWrap">
+              <div class="axis-row">
+                <div class="filename" id="fileNameVal">—</div>
+                <button type="button" class="btn ghost filedd" id="recentBtn" title="最近打开的文件（本地缓存，点选直接加载）">▾</button>
+              </div>
+              <div class="recent-menu" id="recentMenu" style="display:none;"></div>
+            </div>
+          </div>
           <div class="drop-hint hidden" id="dropHint">拖到页面任意位置也可导入</div>
         </div>
-        <div class="field" id="sheetField" style="display:none;">
-          <label>工作表</label>
-          <select id="sheet"></select>
-        </div>
-        <div class="field">
-          <label>表头</label>
-          <div class="chkrow"><label class="chk"><input type="checkbox" id="hasHeader" /> 首行是表头</label></div>
-        </div>
-        <div class="field" id="fileName" style="display:none;">
-          <label>当前文件</label>
-          <div class="recent-wrap" id="recentWrap">
-            <div class="axis-row">
-              <div class="filename" id="fileNameVal">—</div>
-              <button type="button" class="btn ghost filedd" id="recentBtn" title="最近打开的文件（本地缓存，点选直接加载）">▾</button>
-            </div>
-            <div class="recent-menu" id="recentMenu" style="display:none;"></div>
-          </div>
+      </div>
+
+      <div class="grp">
+        <div class="cap">数据列</div>
+        <div class="grp-body">
+          <span class="ilab">时间</span><select id="timeCol"></select>
+          <span class="ilab">重量</span><select id="weightCol"></select>
+          <span class="ilab">辅助</span><select id="auxCol"></select>
         </div>
       </div>
 
-      <div class="vsep"></div>
-
-      <div class="blk">
-        <div class="field"><label>时间列</label><select id="timeCol"></select></div>
-        <div class="field"><label>重量列</label><select id="weightCol"></select></div>
-        <div class="field"><label>辅助列</label><select id="auxCol"></select></div>
-      </div>
-
-      <div class="vsep"></div>
-
-      <div class="blk">
-        <div class="field" id="weightAxisField">
-          <label>重量轴（左）最小 / 最大</label>
-          <div class="axis-row">
+      <div class="grp">
+        <div class="cap">坐标轴范围</div>
+        <div class="grp-body">
+          <span class="inline-set" id="weightAxisField">
+            <span class="ilab">重量(左)</span>
             <input type="number" id="wMin" class="axis-input" placeholder="最小" />
             <input type="number" id="wMax" class="axis-input" placeholder="最大" />
             <button type="button" class="btn ghost axis-reset" id="wAxisReset" title="恢复默认（无余量）">默认</button>
-          </div>
-        </div>
-        <div class="field" id="auxAxisField" style="display:none;">
-          <label>辅助轴（右）最小 / 最大</label>
-          <div class="axis-row">
+          </span>
+          <span class="inline-set" id="auxAxisField" style="display:none;">
+            <span class="ilab">辅助(右)</span>
             <input type="number" id="aMin" class="axis-input" placeholder="最小" />
             <input type="number" id="aMax" class="axis-input" placeholder="最大" />
             <button type="button" class="btn ghost axis-reset" id="aAxisReset" title="恢复默认（无余量）">默认</button>
-          </div>
+          </span>
         </div>
       </div>
 
-      <div class="vsep"></div>
-
-      <div class="blk">
-        <div class="field" id="baselineField">
-          <label>基准线 · 设定重量</label>
-          <div class="axis-row">
-            <input type="number" id="setWeight" class="axis-input" placeholder="设定重量" />
-            <button type="button" class="btn ghost axis-reset" id="pickBaseline" title="点击后在折线图上点选基准时间">点选基准</button>
-            <button type="button" class="btn ghost axis-reset" id="clearBaseline" title="关闭并清除基准">清除</button>
-          </div>
+      <div class="grp">
+        <div class="cap">基准线</div>
+        <div class="grp-body" id="baselineField">
+          <input type="number" id="setWeight" class="axis-input" placeholder="设定重量" title="设定重量（用于计算偏差比例）" />
+          <button type="button" class="btn ghost axis-reset" id="pickBaseline" title="点击后在折线图上点选基准时间">点选基准</button>
+          <button type="button" class="btn ghost axis-reset" id="clearBaseline" title="关闭并清除基准">清除</button>
         </div>
       </div>
 
-      <div class="vsep"></div>
-
-      <div class="blk">
-        <div class="field"><label>时间窗口（秒）</label><input type="number" id="windowSec" value="10" min="1" step="1" style="min-width:76px;" /></div>
-        <div class="field"><label>重量差阈值（kg）</label><input type="number" id="deltaKg" value="0.01" min="0" step="0.001" style="min-width:82px;" /></div>
-        <div class="field">
-          <label>显示</label>
-          <div class="chkrow">
-            <label class="chk"><input type="checkbox" id="highlightStable" checked /> 平稳段</label>
-            <label class="chk"><input type="checkbox" id="followZoom" checked /> 跟随放大</label>
-            <label class="chk"><input type="checkbox" id="stepLine" /> 阶梯显示</label>
-          </div>
+      <div class="grp">
+        <div class="cap">识别 · 显示</div>
+        <div class="grp-body">
+          <span class="ilab">时间窗口(秒)</span><input type="number" id="windowSec" class="num-s" value="10" min="1" step="1" />
+          <span class="ilab">重量差阈值(kg)</span><input type="number" id="deltaKg" class="num-s" value="0.01" min="0" step="0.001" />
+          <label class="chk"><input type="checkbox" id="highlightStable" checked /> 平稳段</label>
+          <label class="chk"><input type="checkbox" id="followZoom" checked /> 跟随放大</label>
+          <label class="chk"><input type="checkbox" id="stepLine" /> 阶梯显示</label>
         </div>
       </div>
 
     </div>
-    <div class="hint" id="baselineHint" style="margin-top:7px;">点「点选基准」或图表顶部图标，然后在图上点一下选定基准时间；「设定重量」用于算偏差比例。</div>
-    <div class="hint" style="margin-top:4px;">文本表格自动识别逗号 / Tab（Excel 复制粘贴）/ 分号 / 竖线分隔。在 Excel 里选中区域 Ctrl+C，回到页面 Ctrl+V 即可直接导入。</div>
+    <div class="hint" id="baselineHint" style="display:none; margin-top:7px;"></div>
     <div class="hint" id="dragLog" style="margin-top:4px; color:#8a93a3; display:none;">拖拽日志：等待拖入文件…</div>
   </div>
 

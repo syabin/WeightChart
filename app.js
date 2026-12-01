@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-11-23a';
+  var APP_VERSION = '2026-12-01a';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1310,11 +1310,13 @@
   }
 
   // 同步基准线提示文案（点选中 / 已设置 / 未设置）
+  // 静态说明文字已删除：仅在点选基准过程中或已设置基准时显示动态提示，其余时候隐藏
   function updateBaseLineUI() {
     var hint = $('baselineHint');
     if (!hint) return;
     if (state.pickMode) {
       hint.innerHTML = '<b style="color:#2f6fed;">请在折线图上点击一下</b>选定基准时间（基准重量取该点重量）';
+      hint.style.display = '';
       return;
     }
     if (state.baselineTime) {
@@ -1325,8 +1327,10 @@
       } else {
         hint.innerHTML = '基准已设但已隐藏（点图表顶部图标可显示）· ' + formatTime(state.baselineTime);
       }
+      hint.style.display = '';
     } else {
-      hint.innerHTML = '点「点选基准」或图表顶部图标，然后在图上点一下选定基准时间；「设定重量」用于算偏差比例。';
+      hint.innerHTML = '';
+      hint.style.display = 'none';
     }
   }
 
