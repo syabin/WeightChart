@@ -57,6 +57,7 @@
     rateMode: false,        // true = 速率点选模式（在图上点前后两个点算重量变化速率 kg/min）
     ratePick1: null,        // 第一个已选数据点 {t,w}；null = 等待选第一个点
     rateRange: null,        // {t1,t2} ms，最近一次点选的时间范围；null = 无框选，统计面板显示当前缩放窗口速率
+    rateUnit: 'kg/s',       // 统计面板「变化速率」显示单位；点击卡片循环 kg/s → kg/min → g/s（缩放/框选等操作不重置）
     parsed: [],          // [{t:Date, w:Number, a:Number|null}]
     displayData: [],     // [[Number(ms), Number]] 用于 ECharts 绘制
     auxData: [],         // [[Number(ms), Number], ...] 辅助列绘制
@@ -226,9 +227,24 @@
     var dw = last.w - first.w;
     return { rate: dw / mins, dw: dw, mins: mins, first: first, last: last };
   }
+  // 「变化速率」单位换算：内部统一按 kg/min 存储，显示时按 state.rateUnit 换算
+  // 支持单位与循环顺序：kg/s → kg/min → g/s（点击统计面板速率卡片切换）
+  var RATE_UNITS = ['kg/s', 'kg/min', 'g/s'];
+  function formatRateVal(ratePerMin) {
+    var u = state.rateUnit || 'kg/s';
+    var v = ratePerMin;
+    if (u === 'kg/s') v = ratePerMin / 60;
+    else if (u === 'g/s') v = ratePerMin * 1000 / 60;
+    else u = 'kg/min';
+    var s = v >= 0 ? '+' : '';
+    return s + v.toFixed(3) + ' ' + u;
+  }
+  function cycleRateUnit() {
+    var i = RATE_UNITS.indexOf(state.rateUnit || 'kg/s');
+    state.rateUnit = RATE_UNITS[(i + 1) % RATE_UNITS.length];
+  }
   function rateValHtml(r, color) {
-    var s = r.rate >= 0 ? '+' : '';
-    return '<span style="color:' + color + ';">' + s + r.rate.toFixed(3) + ' kg/min</span>';
+    return '<span style="color:' + color + ';">' + formatRateVal(r.rate) + '</span>';
   }
 
   // 进入点选模式：光标变十字，等待用户在图上点击
@@ -396,10 +412,19 @@
 
   // ---------- CSV 轻量解析（纯性能优化：绕开 XLSX，避免巨文件 OOM） ----------
   function isCsvFile(name, buf) {
+    // 二进制工作簿魔数优先：ZIP（PK\x03\x04，xlsx/xlsm）或 OLE2（\xD0\xCF\x11\xE0，老 xls）
+    // 注意 buf 是 ArrayBuffer，必须先包成 Uint8Array 才能按下标取字节（直接 buf[0] 恒为 undefined）
+    var u8 = null;
+    try { u8 = new Uint8Array(buf); } catch (e) { }
+    if (u8 && u8.length >= 4) {
+      if (u8[0] === 0x50 && u8[1] === 0x4B) return false;                       // "PK" → xlsx 等 ZIP 容器
+      if (u8[0] === 0xD0 && u8[1] === 0xCF && u8[2] === 0x11 && u8[3] === 0xE0) return false;  // OLE2 → xls
+    }
     // .csv / .txt / .tsv 都走轻量文本解析（Excel「文本(制表符分隔)」另存为 .txt 常见）
     if (name && /\.(csv|txt|tsv)$/i.test(name)) return true;
-    // XLSX/XLS 是 ZIP（PK\x03\x04）；其余（含纯文本表格）按文本解析
-    if (buf && buf.byteLength >= 2 && buf[0] === 0x50 && buf[1] === 0x4B) return false;
+    // 扩展名是工作簿但魔数不匹配（文件损坏/伪造）：仍交给 XLSX.read 报错，不按文本解析
+    if (name && /\.(xlsx|xlsm|xls|xlsb|ods)$/i.test(name)) return false;
+    // 其余（含纯文本表格）按文本解析
     return true;
   }
 
@@ -489,10 +514,26 @@
 
   function parseCsv(buf, name) {
     try {
-      ingestCsvText(new TextDecoder('utf-8').decode(new Uint8Array(buf)), name);
+      ingestCsvText(decodeTableText(buf), name);
     } catch (err) {
       logDrag('✗ CSV 解码失败：' + err.message, true);
       alert('读取文件失败：' + err.message);
+    }
+  }
+
+  // 表格文本解码：先严格 UTF-8；含中文 GBK/GB18030 字节时严格模式必抛错，回退 GBK 再解
+  // （国内 Excel 另存的 CSV 大多不带 BOM、是 GBK 编码，按 UTF-8 硬解会满屏乱码）
+  function decodeTableText(buf) {
+    var u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    // UTF-8 BOM → 肯定是 UTF-8
+    if (u8.length >= 3 && u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) {
+      return new TextDecoder('utf-8').decode(u8);
+    }
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(u8);
+    } catch (e) {
+      try { return new TextDecoder('gb18030').decode(u8); }
+      catch (e2) { return new TextDecoder('utf-8').decode(u8); }
     }
   }
 
@@ -1336,10 +1377,11 @@
       s = state.stats;
     }
     if (!s || !s.points) { box.innerHTML = '<div class="empty" style="padding:18px;">无有效数据</div>'; return; }
-    function stat(k, v, cls) {
-      return '<div class="stat"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>';
+    function stat(k, v, cls, attr) {
+      return '<div class="stat"' + (attr || '') + '><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div></div>';
     }
     var suffix = range ? '（视图内）' : '';
+    var lastStatsRange = range;   // 供单位点击切换后按同一范围重渲染
     var rateLabel, rateVal;
     if (state.rateRange) {
       var rr2 = calcRate(state.rateRange.t1, state.rateRange.t2);
@@ -1362,11 +1404,20 @@
       stat('单次最大波动' + suffix, s.maxMag.toFixed(3) + ' kg') +
       stat('最大重量' + suffix, s.max.toFixed(3) + ' kg') +
       stat('最小重量' + suffix, s.min.toFixed(3) + ' kg') +
-      stat(rateLabel, rateVal);
+      stat(rateLabel, rateVal, '', ' data-rate-stat="1" title="点击切换单位：kg/s → kg/min → g/s" style="cursor:pointer;"');
     if (s.points && s.count === 0) {
       html += '<div style="padding:10px 12px; margin-top:8px; background:#fff8e6; border:1px solid #ffe58f; border-radius:8px; color:#8a6d1b; font-size:12px;">当前阈值下未识别到上料/出料事件，所有点被判为平稳段（抖动&lt;阈值）。如需看到事件，请尝试<b>降低重量差阈值</b>或<b>缩小时间窗口</b>。</div>';
     }
     box.innerHTML = html;
+    // 点击速率卡片循环单位 kg/s → kg/min → g/s → kg/s；
+    // 单位存 state.rateUnit，缩放/框选/改列等重渲染都不会重置，仅有数据范围变化时按新范围重算数值
+    var rateEl = box.querySelector('[data-rate-stat]');
+    if (rateEl) {
+      rateEl.addEventListener('click', function () {
+        cycleRateUnit();
+        renderStats(lastStatsRange);
+      });
+    }
   }
 
   // 取图表当前 dataZoom 显示范围（毫秒），无缩放返回 null
