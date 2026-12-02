@@ -92,9 +92,10 @@
   .main{flex:1 1 auto; min-height:0; display:flex; gap:10px;}
   .chartcard{flex:1 1 auto; min-width:0; display:flex; flex-direction:column; padding:8px 10px; position:relative;}
   #chart{flex:1 1 auto; min-height:240px; width:100%;}
-  /* Shift+点击 固定标点悬浮框（紫色边框，样式对齐 tooltip） */
-  #pinTip{position:absolute; z-index:50; display:none; pointer-events:none; background:rgba(255,255,255,0.96); border:1px solid #7b61ff; border-radius:8px; box-shadow:0 8px 24px rgba(31,39,51,.14); padding:7px 10px; font-size:12px; color:var(--ink); max-width:300px;}
-  #pinTip .cap{color:#7b61ff; font-weight:650; white-space:nowrap;}
+  /* Shift+点击 固定标点悬浮框（紫色边框，样式对齐 tooltip；支持多个） */
+  #pinTips{position:absolute; inset:0; z-index:50; pointer-events:none;}
+  #pinTips .pin-tip{position:absolute; background:rgba(255,255,255,0.96); border:1px solid #7b61ff; border-radius:8px; box-shadow:0 8px 24px rgba(31,39,51,.14); padding:7px 10px; font-size:12px; color:var(--ink); max-width:300px;}
+  #pinTips .pin-tip .cap{color:#7b61ff; font-weight:650; white-space:nowrap;}
   .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:11.5px; color:var(--muted); margin-top:4px;}
   .legend span{display:inline-flex; align-items:center; gap:5px;}
   .dot{width:10px; height:10px; border-radius:3px; display:inline-block;}
@@ -209,7 +210,7 @@
           <input type="number" id="setWeight" class="axis-input" placeholder="设定重量" title="设定重量（用于计算偏差比例）" />
           <button type="button" class="btn ghost axis-reset" id="pickBaseline" title="点击后在折线图上点选基准时间">点选基准</button>
           <button type="button" class="btn ghost axis-reset" id="clearBaseline" title="关闭并清除基准">清除</button>
-          <button type="button" class="btn ghost axis-reset" id="clearPin" title="清除 Shift+点击 在图上固定的悬浮标点（也可双击图表空白处）">清除标点</button>
+          <button type="button" class="btn ghost axis-reset" id="clearPin" title="清除 Shift+点击 在图上固定的全部悬浮标点（也可双击图表空白处）">清除标点</button>
         </div>
       </div>
 
@@ -244,7 +245,7 @@
   <div class="main">
     <div class="card chartcard">
       <div id="chart"></div>
-      <div id="pinTip"></div>
+      <div id="pinTips"></div>
       <div class="legend">
         <span><i class="dot" style="background:#2f6fed"></i>重量（视图）：<b id="legendW" style="color:#1f2733;">—</b></span>
         <span id="legendAux" style="display:none;"><i class="dot" style="background:#ff7a1a"></i><span id="legendAux1Label">辅助1（视图）：</span><b id="legendA" style="color:#1f2733;">—</b></span>

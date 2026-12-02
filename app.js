@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02f';
+  var APP_VERSION = '2026-12-02g';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -64,7 +64,8 @@
     ratePick1: null,        // 第一个已选数据点 {t,w}；null = 等待选第一个点
     rateRange: null,        // {t1,t2} ms，最近一次点选的时间范围；null = 无框选，统计面板显示当前缩放窗口速率
     rateUnit: 'kg/s',       // 统计面板「变化速率」显示单位；点击卡片循环 kg/s → kg/min → g/s（缩放/框选等操作不重置）
-    pin: null,              // {t: ms} Shift+点击 折线图固定的悬浮标点；竖线+悬浮信息常驻，双击空白或「清除标点」移除
+    pins: [],               // [{t: ms}] Shift+点击 固定的多个悬浮标点；竖线+悬浮信息常驻，双击空白或「清除标点」全部移除
+    pinsMax: 10,            // 标点数量上限，超出时移除最早的
     parsed: [],          // [{t:Date, w:Number, a:Number|null}]
     displayData: [],     // [[Number(ms), Number]] 用于 ECharts 绘制
     auxData: [],         // [[Number(ms), Number], ...] 辅助列绘制
@@ -589,7 +590,7 @@
       $('auxCol2').value = '-1';
       state.trunc = null;        // 新数据集：截断状态一并清空
       state.truncTotal = null;
-      state.pin = null;          // 新数据集：固定标点一并清空
+      state.pins = [];           // 新数据集：固定标点一并清空
       updateTruncHint();
       // 大数据量保护：与 XLSX 路径同一提示
       if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
@@ -700,57 +701,77 @@
   }
 
   // ---------- Shift+点击 固定标点 ----------
-  // 在图上按住 Shift 点击：竖线 + 悬浮信息常驻（按固定时刻取最近数据点重建内容）。
-  // 双击图表空白区域或点「清除标点」移除。缩放时竖线跟随（数据坐标），悬浮框位置同步。
+  // 在图上按住 Shift 点击：竖线 + 悬浮信息常驻（按固定时刻取最近数据点重建内容），
+  // 可连续打多个（上限 pinsMax，超出移除最早）。双击图表空白区域或点「清除标点」全部移除。
+  // 缩放时竖线跟随（数据坐标），悬浮框位置同步。
   function pinAt(px, py) {
     if (!chart || !state.displayData.length) return;
     try { if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return; } catch (e) { }
     var v;
     try { v = chart.convertFromPixel({ gridIndex: 0 }, [px, py]); } catch (e) { return; }
     if (!v || v[0] == null || isNaN(v[0])) return;
-    state.pin = { t: v[0] };
+    state.pins.push({ t: v[0] });
+    if (state.pins.length > state.pinsMax) state.pins.shift();
     renderChart(true);
   }
   function clearPin() {
-    if (!state.pin) return;
-    state.pin = null;
+    if (!state.pins.length) return;
+    state.pins = [];
     renderChart(true);
   }
   function hidePinTip() {
-    var el = $('pinTip');
-    if (el) el.style.display = 'none';
+    var el = $('pinTips');
+    if (el) { el.innerHTML = ''; }
   }
-  // 重算固定标点悬浮框：内容（固定时刻最近数据点）+ 位置（固定时刻像素 x，缩放后跟随）
+  // 重算全部固定标点悬浮框：内容（固定时刻最近数据点）+ 位置（固定时刻像素 x，缩放后跟随）
   function updatePinTip() {
-    var el = $('pinTip');
-    if (!el) return;
-    if (!state.pin || !chart || !state.displayData.length) { el.style.display = 'none'; return; }
-    var px;
-    try { px = chart.convertToPixel({ gridIndex: 0 }, [state.pin.t, 0])[0]; } catch (e) { el.style.display = 'none'; return; }
-    if (px == null || isNaN(px)) { el.style.display = 'none'; return; }
-    // 各取固定时刻最近的数据点（重量/辅助1/辅助2 时间戳一致，分别二分）
-    var wi = nearestIdxInArr(state.displayData, state.pin.t);
-    var wVal = (wi >= 0 && state.displayData[wi][1] != null && !isNaN(state.displayData[wi][1])) ? (+state.displayData[wi][1]).toFixed(3) : null;
-    var aVal = null, a2Val = null;
-    if (state.auxCol >= 0 && state.auxData && state.auxData.length) {
-      var ai = nearestIdxInArr(state.auxData, state.pin.t);
-      if (ai >= 0 && state.auxData[ai][1] != null && !isNaN(state.auxData[ai][1])) aVal = (+state.auxData[ai][1]).toFixed(3);
+    var wrap = $('pinTips');
+    if (!wrap) return;
+    if (!state.pins.length || !chart || !state.displayData.length) { hidePinTip(); return; }
+    var html = '';
+    for (var k = 0; k < state.pins.length; k++) {
+      var px;
+      try { px = chart.convertToPixel({ gridIndex: 0 }, [state.pins[k].t, 0])[0]; } catch (e) { continue; }
+      if (px == null || isNaN(px)) continue;
+      // 各取固定时刻最近的数据点（重量/辅助1/辅助2 时间戳一致，分别二分）
+      var wi = nearestIdxInArr(state.displayData, state.pins[k].t);
+      var wVal = (wi >= 0 && state.displayData[wi][1] != null && !isNaN(state.displayData[wi][1])) ? (+state.displayData[wi][1]).toFixed(3) : null;
+      var aVal = null, a2Val = null;
+      if (state.auxCol >= 0 && state.auxData && state.auxData.length) {
+        var ai = nearestIdxInArr(state.auxData, state.pins[k].t);
+        if (ai >= 0 && state.auxData[ai][1] != null && !isNaN(state.auxData[ai][1])) aVal = (+state.auxData[ai][1]).toFixed(3);
+      }
+      if (state.auxCol2 >= 0 && state.auxData2 && state.auxData2.length) {
+        var a2i = nearestIdxInArr(state.auxData2, state.pins[k].t);
+        if (a2i >= 0 && state.auxData2[a2i][1] != null && !isNaN(state.auxData2[a2i][1])) a2Val = (+state.auxData2[a2i][1]).toFixed(3);
+      }
+      var time = formatTime(new Date(state.pins[k].t));
+      html += '<div class="pin-tip">' +
+        '<div class="cap">📌 标点' + (state.pins.length > 1 ? ' ' + (k + 1) : '') + ' · ' + time + '</div>' +
+        tipBodyHtml(time, wVal, aVal, a2Val) +
+        '</div>';
     }
-    if (state.auxCol2 >= 0 && state.auxData2 && state.auxData2.length) {
-      var a2i = nearestIdxInArr(state.auxData2, state.pin.t);
-      if (a2i >= 0 && state.auxData2[a2i][1] != null && !isNaN(state.auxData2[a2i][1])) a2Val = (+state.auxData2[a2i][1]).toFixed(3);
-    }
-    el.innerHTML = '<div class="cap">📌 标点 · ' + formatTime(new Date(state.pin.t)) + '</div>' +
-      tipBodyHtml(formatTime(new Date(state.pin.t)), wVal, aVal, a2Val) +
-      '<div style="margin-top:3px; color:#9aa3b2; font-size:10.5px;">双击空白处或点「清除标点」移除</div>';
-    el.style.display = 'block';
-    // 位置：竖线右侧 12px，顶部 40px；右侧放不下翻到左侧
-    var card = el.parentNode;
-    if (card) {
-      var cw = card.clientWidth, w = el.offsetWidth;
-      var left = px + 12;
-      if (left + w > cw - 8) left = px - w - 12;
+    wrap.innerHTML = html;
+    // 位置：各自竖线右侧 12px，顶部 40px；横向重叠时依次右移，超出右边缘回退到左侧/边缘
+    var kids = wrap.children;
+    var placed = [];   // {px, w}
+    for (var j = 0; j < kids.length; j++) {
+      var el = kids[j];
+      var px2 = null;
+      try { px2 = chart.convertToPixel({ gridIndex: 0 }, [state.pins[j].t, 0])[0]; } catch (e) { }
+      if (px2 == null || isNaN(px2)) px2 = 0;
+      var left = px2 + 12;
+      // 与左侧已放置的悬浮框重叠 → 依次右移
+      for (var q = 0; q < placed.length; q++) {
+        if (left < placed[q].left + placed[q].w + 8 && left + el.offsetWidth + 8 > placed[q].left) {
+          left = placed[q].left + placed[q].w + 8;
+        }
+      }
+      var cw2 = wrap.parentNode ? wrap.parentNode.clientWidth : 0;
+      var w2 = el.offsetWidth;
+      if (cw2 && left + w2 > cw2 - 8) left = Math.max(8, cw2 - w2 - 8);
       if (left < 8) left = 8;
+      placed.push({ left: left, w: w2 });
       el.style.left = left + 'px';
       el.style.top = '40px';
     }
@@ -974,7 +995,7 @@
     $('auxCol2').value = '-1';
     state.trunc = null;          // 新数据集：截断状态一并清空
     state.truncTotal = null;
-    state.pin = null;            // 新数据集：固定标点一并清空
+    state.pins = [];             // 新数据集：固定标点一并清空
     updateTruncHint();
 
     updateAll();
@@ -1346,12 +1367,14 @@
         }
       });
     }
-    if (state.pin) {
-      mlData.push({
-        xAxis: state.pin.t, name: '标点',
-        lineStyle: { color: 'rgba(123,97,255,0.75)', type: 'dashed', width: 1.4 },
-        label: { show: false }
-      });
+    if (state.pins.length) {
+      for (var mk = 0; mk < state.pins.length; mk++) {
+        mlData.push({
+          xAxis: state.pins[mk].t, name: '标点' + (mk + 1),
+          lineStyle: { color: 'rgba(123,97,255,0.75)', type: 'dashed', width: 1.4 },
+          label: { show: false }
+        });
+      }
     }
     if (mlData.length) {
       series.markLine = {
@@ -1538,7 +1561,7 @@
     };
     chart.setOption(opt, true);
     // Shift+点击 固定标点：重渲染后悬浮框位置/内容同步（竖线是数据坐标，随缩放自动跟随）
-    if (state.pin) updatePinTip(); else hidePinTip();
+    if (state.pins.length) updatePinTip(); else hidePinTip();
     // 图例里的「辅助折线」随开关切换；名称跟随卡片双击改名
     var legendAux = $('legendAux');
     if (legendAux) legendAux.style.display = auxActive ? '' : 'none';
@@ -1877,9 +1900,9 @@
         var ev = e.event || {};
         if (ev.shiftKey) pinAt(e.offsetX, e.offsetY);
       });
-      // 双击空白区域清除固定标点（点到折线/标记等元素上不清除，避免误触）
+      // 双击空白区域清除全部固定标点（点到折线/标记等元素上不清除，避免误触）
       chart.getZr().on('dblclick', function (e) {
-        if (state.pin && e.target == null) clearPin();
+        if (state.pins.length && e.target == null) clearPin();
       });
     }
     $('file').addEventListener('change', function (e) {
