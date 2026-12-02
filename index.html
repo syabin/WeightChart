@@ -28,8 +28,7 @@
   /* 控件区：固定两行（行1=数据文件+列卡片，行2=基准线+识别·显示+数据截断），行内可换行 */
   .controls{display:flex; flex-direction:column; gap:8px;}
   .controls-row{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:stretch;}
-  /* 组卡片：标题在左侧，内容在右侧（省纵向空间） */
-  .grp{border:1px solid var(--line); border-radius:9px; padding:6px 10px; flex:0 0 auto; display:flex; flex-direction:row; align-items:center; gap:9px;}
+  .grp{border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; display:flex; flex-direction:column; gap:5px;}
   .grp>.cap{font-size:10.5px; color:var(--muted); font-weight:650; white-space:nowrap; letter-spacing:.3px;}
   .grp-body{display:flex; gap:7px; align-items:center; flex-wrap:nowrap;}
   .ilab{font-size:11px; color:var(--muted); white-space:nowrap;}
@@ -45,11 +44,11 @@
   select#sheet{width:150px;}
   .num-s{width:70px; min-width:70px; padding:0 6px;}
   .dt-s{width:172px; min-width:172px; padding:0 6px; font-size:12px;}
-  /* 列卡片：标题在左侧（标题色 = 曲线色），右侧竖排 列选择 + 坐标轴范围 */
-  .colcard{border:1px solid var(--line); border-radius:9px; padding:6px 10px 7px; flex:0 0 auto; display:flex; flex-direction:row; align-items:center; gap:8px; border-top:3px solid var(--line);}
-  .colcard>.cap{font-size:11.5px; font-weight:650; white-space:nowrap; flex:0 0 auto;}
-  .colbody{display:flex; flex-direction:column; gap:5px; min-width:0;}
-  .colcard select{width:210px; min-width:0;}
+  /* 列卡片：标题色 = 曲线色，列选择与其坐标轴范围竖向一一对应 */
+  .colcard{border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; width:238px; display:flex; flex-direction:column; gap:5px; border-top:3px solid var(--line);}
+  .colcard>.cap{font-size:11.5px; font-weight:650; white-space:nowrap;}
+  .colcard select{width:100%; min-width:0;}
+  .range-cap{font-size:10.5px; color:var(--muted); white-space:nowrap;}
   .range-row{display:flex; gap:4px; align-items:center;}
   select:focus, input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
   .btn{
@@ -169,7 +168,7 @@
         </div>
       </div>
 
-      <!-- 列卡片：标题在左侧（标题色 = 曲线色），右侧竖排 列选择 + 坐标轴范围 -->
+      <!-- 列卡片：列选择与其坐标轴范围一一对应（标题色 = 曲线色） -->
       <div class="colcard" style="border-top-color:#9aa3b2;">
         <div class="cap" style="color:#6b7686;">时间</div>
         <select id="timeCol"></select>
@@ -177,37 +176,34 @@
 
       <div class="colcard" style="border-top-color:#2f6fed;">
         <div class="cap" style="color:#2f6fed;">重量</div>
-        <div class="colbody">
-          <select id="weightCol"></select>
-          <div class="range-row">
-            <input type="number" id="wMin" class="axis-input" placeholder="最小" />
-            <input type="number" id="wMax" class="axis-input" placeholder="最大" />
-            <button type="button" class="btn ghost axis-reset" id="wAxisReset" title="恢复默认（无余量）">默认</button>
-          </div>
+        <select id="weightCol"></select>
+        <div class="range-cap" id="weightAxisField">重量的坐标轴范围（左轴）</div>
+        <div class="range-row">
+          <input type="number" id="wMin" class="axis-input" placeholder="最小" />
+          <input type="number" id="wMax" class="axis-input" placeholder="最大" />
+          <button type="button" class="btn ghost axis-reset" id="wAxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
       <div class="colcard" style="border-top-color:#ff7a1a;">
         <div class="cap" id="aux1Cap" style="color:#ff7a1a;" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助1</div>
-        <div class="colbody">
-          <select id="auxCol"></select>
-          <div class="range-row" id="auxAxisRow" style="display:none;">
-            <input type="number" id="aMin" class="axis-input" placeholder="最小" />
-            <input type="number" id="aMax" class="axis-input" placeholder="最大" />
-            <button type="button" class="btn ghost axis-reset" id="aAxisReset" title="恢复默认（无余量）">默认</button>
-          </div>
+        <select id="auxCol"></select>
+        <div class="range-cap" id="auxAxisField" style="display:none;">辅助1的范围（右轴）</div>
+        <div class="range-row" id="auxAxisRow" style="display:none;">
+          <input type="number" id="aMin" class="axis-input" placeholder="最小" />
+          <input type="number" id="aMax" class="axis-input" placeholder="最大" />
+          <button type="button" class="btn ghost axis-reset" id="aAxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
       <div class="colcard" style="border-top-color:#2f9e6f;">
         <div class="cap" id="aux2Cap" style="color:#2f9e6f;" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助2</div>
-        <div class="colbody">
-          <select id="auxCol2"></select>
-          <div class="range-row" id="auxAxisRow2" style="display:none;">
-            <input type="number" id="a2Min" class="axis-input" placeholder="最小" />
-            <input type="number" id="a2Max" class="axis-input" placeholder="最大" />
-            <button type="button" class="btn ghost axis-reset" id="a2AxisReset" title="恢复默认（无余量）">默认</button>
-          </div>
+        <select id="auxCol2"></select>
+        <div class="range-cap" id="auxAxisField2" style="display:none;">辅助2的范围（右轴 · 绿）</div>
+        <div class="range-row" id="auxAxisRow2" style="display:none;">
+          <input type="number" id="a2Min" class="axis-input" placeholder="最小" />
+          <input type="number" id="a2Max" class="axis-input" placeholder="最大" />
+          <button type="button" class="btn ghost axis-reset" id="a2AxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
