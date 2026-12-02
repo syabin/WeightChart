@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-01a';
+  var APP_VERSION = '2026-12-01b';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1510,6 +1510,8 @@
   }
 
   // ---------- 坐标轴手动 min/max ----------
+  // 改用 change 事件（失焦 / 回车退出编辑状态后）才提交并重渲染；
+  // 以前绑 input 每敲一个数字就 updateAll 全量重绘，大图会卡
   function onAxisInput(id, stateKey) {
     return function (e) {
       var v = parseFloat(e.target.value);
@@ -1593,10 +1595,11 @@
     });
     $('highlightStable').addEventListener('change', function (e) { state.highlightStable = e.target.checked; updateAll(true); });
     // 坐标轴手动 min/max（仅全量视图生效，缩放时自动切默认）
-    $('wMin').addEventListener('input', onAxisInput('wMin', 'manualWMin'));
-    $('wMax').addEventListener('input', onAxisInput('wMax', 'manualWMax'));
-    $('aMin').addEventListener('input', onAxisInput('aMin', 'manualAMin'));
-    $('aMax').addEventListener('input', onAxisInput('aMax', 'manualAMax'));
+    // 坐标轴 min/max：change 事件 = 输入框退出编辑（失焦/回车）后触发，编辑过程中不实时重绘
+    $('wMin').addEventListener('change', onAxisInput('wMin', 'manualWMin'));
+    $('wMax').addEventListener('change', onAxisInput('wMax', 'manualWMax'));
+    $('aMin').addEventListener('change', onAxisInput('aMin', 'manualAMin'));
+    $('aMax').addEventListener('change', onAxisInput('aMax', 'manualAMax'));
     $('wAxisReset').addEventListener('click', function () { resetAxis('w'); });
     $('aAxisReset').addEventListener('click', function () { resetAxis('a'); });
     // 基准线：点选基准 / 清除 / 设定重量
