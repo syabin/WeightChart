@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02k';
+  var APP_VERSION = '2026-12-02l';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -815,10 +815,11 @@
     if (!el) return;
     if (!state.trunc) { el.style.display = 'none'; el.innerHTML = ''; return; }
     var kept = state.parsed.length;
+    // 紧凑文案：显示在「数据截断」组内，不再独占一行
     el.innerHTML = '<b style="color:#e0533d;">✂ 已截断</b> ' +
       formatTime(new Date(state.trunc.t1)) + ' ~ ' + formatTime(new Date(state.trunc.t2)) +
-      ' · 保留 <b>' + kept.toLocaleString() + '</b> 点（原 ' +
-      (state.truncTotal != null ? state.truncTotal.toLocaleString() : '—') + ' 点），区间外数据已丢弃，不参与绘制与统计。点「取消截断」恢复全量。';
+      ' · 保留 <b>' + kept.toLocaleString() + '</b>/' +
+      (state.truncTotal != null ? state.truncTotal.toLocaleString() : '—') + ' 点';
     el.style.display = '';
   }
   // 取点用：时间上离 tms 最近的点索引（替代 O(n) 线性扫描）
