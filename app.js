@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02c';
+  var APP_VERSION = '2026-12-02d';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -42,6 +42,8 @@
     weightCol: 1,
     auxCol: -1,         // -1 = 未启用
     auxCol2: -1,        // 第二辅助列，-1 = 未启用；独立右轴（绿色），量纲与辅助1不同
+    aux1Name: '辅助1',  // 辅助1显示名（卡片标题双击可临时改，悬浮框/轴名/图例同步）
+    aux2Name: '辅助2',  // 辅助2显示名
     trunc: null,        // {t1,t2} ms | null：数据截断窗口；激活时只保留区间内的点，其余直接丢弃
     truncTotal: null,   // 截断时的原始点数（仅用于提示展示）
     windowSec: 10,
@@ -1130,7 +1132,7 @@
     var auxSeries = null;
     if (auxActive) {
       auxSeries = {
-        name: '辅助',
+        name: state.aux1Name || '辅助1',
         type: 'line',
         yAxisIndex: 1,
         showSymbol: false,
@@ -1153,7 +1155,7 @@
     var aux2Series = null;
     if (aux2Active) {
       aux2Series = {
-        name: '辅助2',
+        name: state.aux2Name || '辅助2',
         type: 'line',
         // y 轴索引动态：辅助1 未启用时辅助2 直接顶到索引 1
         yAxisIndex: auxActive ? 2 : 1,
@@ -1259,24 +1261,26 @@
             if (params[pi].value && params[pi].value[1] != null && !isNaN(params[pi].value[1])) { p = params[pi]; break; }
           }
           var time = formatTime(new Date(p.value[0]));
-          // 固定行：时间 / 重量 / 辅助 / 辅助2，无对应数据则该值显示 —
+          // 固定行：时间 / 重量 / 辅助1 / 辅助2，无对应数据则该值显示 —
+          var aux1Nm = state.aux1Name || '辅助1';
+          var aux2Nm = state.aux2Name || '辅助2';
           var wVal = null, aVal = null, a2Val = null;
           for (var i = 0; i < params.length; i++) {
             var pp = params[i];
             var v = pp.value && pp.value[1];
             if (v == null || isNaN(v)) continue;
-            if (pp.seriesName === '辅助') aVal = (+v).toFixed(3);
-            else if (pp.seriesName === '辅助2') a2Val = (+v).toFixed(3);
+            if (pp.seriesName === aux1Nm) aVal = (+v).toFixed(3);
+            else if (pp.seriesName === aux2Nm) a2Val = (+v).toFixed(3);
             else wVal = (+v).toFixed(3);
           }
           var html = '<div style="min-width:120px;">' +
             '<div style="color:#6b7686;">' + time + '</div>' +
             '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
           if (auxActive) {
-            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>辅助' + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
+            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>' + aux1Nm + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
           }
           if (aux2Active) {
-            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(47,158,111,0.75);margin-right:6px;"></i>辅助2' + (a2Val != null ? '：<b>' + a2Val + '</b>' : '') + '</div>';
+            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(47,158,111,0.75);margin-right:6px;"></i>' + aux2Nm + (a2Val != null ? '：<b>' + a2Val + '</b>' : '') + '</div>';
           }
           // 基准线：差值 = 悬浮处重量 − 基准线重量（正红负绿）
           // 偏差比例 = (|差值| − 设定重量) / 设定重量
@@ -1381,7 +1385,7 @@
         if (auxActive) {
           arr.push({
             type: 'value',
-            name: colLabel(state.auxCol),
+            name: state.aux1Name || '辅助1',
             min: aMin,
             max: aMax,
             position: 'right',
@@ -1394,7 +1398,7 @@
         if (aux2Active) {
           arr.push({
             type: 'value',
-            name: colLabel(state.auxCol2),
+            name: state.aux2Name || '辅助2',
             min: a2Min,
             max: a2Max,
             position: 'right',
@@ -1415,11 +1419,15 @@
       series: seriesArr
     };
     chart.setOption(opt, true);
-    // 图例里的「辅助折线」随开关切换
+    // 图例里的「辅助折线」随开关切换；名称跟随卡片双击改名
     var legendAux = $('legendAux');
     if (legendAux) legendAux.style.display = auxActive ? '' : 'none';
     var legendAux2 = $('legendAux2');
     if (legendAux2) legendAux2.style.display = aux2Active ? '' : 'none';
+    var l1 = $('legendAux1Label');
+    if (l1) l1.textContent = (state.aux1Name || '辅助1') + '（视图）：';
+    var l2 = $('legendAux2Label');
+    if (l2) l2.textContent = (state.aux2Name || '辅助2') + '（视图）：';
     // 同步坐标轴输入区默认值 + 越界标红
     syncAxisInputs(wRaw, aRaw, a2Raw);
     // 图例当前值（末点）
@@ -1675,6 +1683,40 @@
       updateAll(true);
     };
   }
+
+  // 卡片标题双击临时改名：标题处内联 input，回车/失焦提交，Esc 取消；
+  // 名称存 state[key]，折线图系列名/悬浮框/轴名/图例一起更新（仅本会话有效，不持久化）
+  function bindCapRename(id, key) {
+    var el = $(id);
+    if (!el) return;
+    el.style.cursor = 'text';
+    el.addEventListener('dblclick', function () {
+      if (el.querySelector('input')) return;   // 已在编辑中
+      var cancelled = false;
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = state[key] || '';
+      inp.maxLength = 20;
+      inp.title = '回车确认，Esc 取消';
+      inp.style.cssText = 'width:120px; height:22px; font-size:11.5px; font-weight:600; padding:0 5px; margin-left:4px;';
+      el.textContent = '';
+      el.appendChild(inp);
+      inp.focus();
+      inp.select();
+      inp.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') inp.blur();
+        else if (ev.key === 'Escape') { cancelled = true; inp.blur(); }
+        ev.stopPropagation();   // 防止触发页面级快捷键
+      });
+      inp.addEventListener('blur', function () {
+        var v = cancelled ? '' : inp.value.trim();
+        state[key] = v || state[key] || (key === 'aux1Name' ? '辅助1' : '辅助2');
+        el.textContent = state[key];
+        // 只需更新显示文字：重绘图表（保留缩放）+ 图例
+        if (chart && state.parsed.length) renderChart(true);
+      });
+    });
+  }
   function resetAxis(which) {
     var keys = which === 'w' ? ['manualWMin', 'manualWMax']
       : which === 'a2' ? ['manualA2Min', 'manualA2Max']
@@ -1800,6 +1842,9 @@
       doTruncate(t1, t2);
     });
     $('truncCancel').addEventListener('click', cancelTrunc);
+    // 辅助1/辅助2 卡片标题：双击临时改名，悬浮框/轴名/图例同步更新
+    bindCapRename('aux1Cap', 'aux1Name');
+    bindCapRename('aux2Cap', 'aux2Name');
     // 基准线：点选基准 / 清除 / 设定重量
     $('pickBaseline').addEventListener('click', function () {
       if (state.pickMode) { disablePick(); updateBaseLineUI(); return; }

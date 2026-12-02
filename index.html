@@ -175,7 +175,7 @@
       </div>
 
       <div class="colcard" style="border-top-color:#ff7a1a;">
-        <div class="cap" style="color:#ff7a1a;">辅助1</div>
+        <div class="cap" id="aux1Cap" style="color:#ff7a1a;" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助1</div>
         <select id="auxCol"></select>
         <div class="range-cap" id="auxAxisField" style="display:none;">辅助1的范围（右轴）</div>
         <div class="range-row" id="auxAxisRow" style="display:none;">
@@ -186,7 +186,7 @@
       </div>
 
       <div class="colcard" style="border-top-color:#2f9e6f;">
-        <div class="cap" style="color:#2f9e6f;">辅助2</div>
+        <div class="cap" id="aux2Cap" style="color:#2f9e6f;" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助2</div>
         <select id="auxCol2"></select>
         <div class="range-cap" id="auxAxisField2" style="display:none;">辅助2的范围（右轴 · 绿）</div>
         <div class="range-row" id="auxAxisRow2" style="display:none;">
@@ -238,8 +238,8 @@
       <div id="chart"></div>
       <div class="legend">
         <span><i class="dot" style="background:#2f6fed"></i>重量（视图）：<b id="legendW" style="color:#1f2733;">—</b></span>
-        <span id="legendAux" style="display:none;"><i class="dot" style="background:#ff7a1a"></i>辅助1（视图）：<b id="legendA" style="color:#1f2733;">—</b></span>
-        <span id="legendAux2" style="display:none;"><i class="dot" style="background:#2f9e6f"></i>辅助2（视图）：<b id="legendA2" style="color:#1f2733;">—</b></span>
+        <span id="legendAux" style="display:none;"><i class="dot" style="background:#ff7a1a"></i><span id="legendAux1Label">辅助1（视图）：</span><b id="legendA" style="color:#1f2733;">—</b></span>
+        <span id="legendAux2" style="display:none;"><i class="dot" style="background:#2f9e6f"></i><span id="legendAux2Label">辅助2（视图）：</span><b id="legendA2" style="color:#1f2733;">—</b></span>
         <span><i class="dot" style="background:rgba(154,163,178,0.5)"></i>平稳段（抖动&lt;阈值）</span>
       </div>
     </div>
