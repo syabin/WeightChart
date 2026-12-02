@@ -76,6 +76,8 @@
   .recent-item .n{font-size:12px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .recent-item .m{font-size:10.5px; color:var(--muted); margin-top:1px;}
   .recent-empty{padding:10px; font-size:11px; color:var(--muted); text-align:center;}
+  .recent-clear{padding:7px 9px; margin-top:4px; border-top:1px solid var(--line); border-radius:6px; cursor:pointer; color:#e0533d; font-size:12px; font-weight:600; text-align:center;}
+  .recent-clear:hover{background:#fdeae6;}
   .axis-row{display:flex; gap:5px; align-items:center;}
   .axis-input{width:74px; min-width:74px; font-size:12px; padding:0 7px;}
   .axis-reset{height:28px; padding:0 10px; font-size:12px;}
@@ -145,12 +147,14 @@
             <span class="ilab">工作表</span><select id="sheet"></select>
           </div>
           <div class="inline-set" id="fileName" style="display:none;">
+            <div class="filename" id="fileNameVal">—</div>
+          </div>
+          <div class="inline-set">
             <div class="recent-wrap" id="recentWrap">
               <div class="axis-row">
-                <div class="filename" id="fileNameVal">—</div>
-                <button type="button" class="btn ghost filedd" id="recentBtn" title="最近打开的文件（本地缓存，点选直接加载）">▾</button>
+                <button type="button" class="btn ghost filedd" id="recentBtn" style="padding:0 10px;" title="最近打开的文件（本地缓存，点选直接加载，无需重新选文件）">▾ 最近文件</button>
+                <div class="recent-menu" id="recentMenu" style="display:none;"></div>
               </div>
-              <div class="recent-menu" id="recentMenu" style="display:none;"></div>
             </div>
           </div>
           <div class="drop-hint hidden" id="dropHint">拖到页面任意位置也可导入</div>

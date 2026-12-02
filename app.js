@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02d';
+  var APP_VERSION = '2026-12-02e';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -754,6 +754,20 @@
     });
   }
 
+  // 清空最近文件缓存（IndexedDB + 内存兜底）
+  function cacheClear(done) {
+    recentOpen(function (db) {
+      if (db) {
+        try {
+          var tx = db.transaction('files', 'readwrite');
+          tx.objectStore('files').clear();
+        } catch (e) { }
+      }
+      recentMem = [];
+      if (done) done();
+    });
+  }
+
   function renderRecentMenu() {
     var menu = $('recentMenu');
     if (!menu) return;
@@ -771,7 +785,8 @@
         return '<div class="recent-item" data-idx="' + idx + '" title="' + r.name.replace(/"/g, '&quot;') + '">'
           + '<div class="n">' + r.name + '</div>'
           + '<div class="m">' + kb + ' · ' + when + '缓存于 ' + cached + '</div></div>';
-      }).join('');
+      }).join('')
+        + '<div class="recent-clear" title="清空 IndexedDB 中的最近文件缓存">清除历史（' + list.length + ' 个）</div>';
       var items = menu.querySelectorAll('.recent-item');
       for (var i = 0; i < items.length; i++) {
         (function (el) {
@@ -783,6 +798,17 @@
             });
           });
         })(items[i]);
+      }
+      // 清除历史入口（确认后清空，菜单显示「暂无最近文件」）
+      var clr = menu.querySelector('.recent-clear');
+      if (clr) {
+        clr.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (!window.confirm('确定清除全部最近文件缓存吗？（共 ' + list.length + ' 个，清除后需重新选择文件）')) return;
+          cacheClear(function () {
+            menu.style.display = 'none';
+          });
+        });
       }
     });
   }
