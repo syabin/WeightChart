@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02b';
+  var APP_VERSION = '2026-12-02c';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -803,8 +803,6 @@
     state.colCount = cc;
     state.source = 'xlsx';
     state.csvLines = null;
-    state.header = state.hasHeader ? (rows[0] || null) : null;
-
     if (rows.length) {
       var t0 = parseTime(rows[0][0]);
       var w0 = parseWeight(rows[0][1]);
@@ -812,6 +810,8 @@
       $('hasHeader').checked = guessHeader;
       state.hasHeader = guessHeader;
     }
+    // 表头行必须在 hasHeader 自动识别之后提取（勾选状态才与 header 一致）
+    state.header = state.hasHeader ? (rows[0] || null) : null;
 
     buildColumnSelectors();
     state.timeCol = 0;
@@ -1732,7 +1732,20 @@
     });
     $('sheet').addEventListener('change', function (e) { loadSheet(e.target.value); });
     $('hasHeader').addEventListener('change', function (e) {
-      state.hasHeader = e.target.checked; buildColumnSelectors(); updateAll();
+      state.hasHeader = e.target.checked;
+      // 重新识别标题行：勾选=首行是表头（列下拉显示 列字母·标题名），取消=首行是数据（只显示列字母）
+      if (state.source === 'csv' && state.csvLines && state.csvLines.length) {
+        state.header = state.hasHeader ? splitCsvLine(state.csvLines[0], state.csvDelimiter) : null;
+      } else if (state.rows && state.rows.length) {
+        state.header = state.hasHeader ? (state.rows[0] || null) : null;
+      }
+      buildColumnSelectors();
+      // 重建选项后回填当前选中列，避免下拉显示跳回第一项
+      $('timeCol').value = String(state.timeCol);
+      $('weightCol').value = String(state.weightCol);
+      $('auxCol').value = String(state.auxCol);
+      $('auxCol2').value = String(state.auxCol2);
+      updateAll();
     });
     $('timeCol').addEventListener('change', function (e) { state.timeCol = +e.target.value; updateAll(); });
     // 重量列切换：时间轴不变，保留当前缩放窗口，不让视图跳回全量
