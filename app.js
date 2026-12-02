@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02l';
+  var APP_VERSION = '2026-12-02m';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -261,7 +261,6 @@
     if (!chart || !state.parsed.length) return;
     state.pickMode = true;
     try { chart.getZr().setCursorStyle('crosshair'); } catch (e) { }
-    updateBaseLineUI();
   }
 
   // 在图上按像素位置点选基准：换算成时间 → 取最近数据点 → 基准时间 = 该点时间
@@ -278,7 +277,6 @@
     state.showBaseLine = true;
     disablePick();
     renderChart(true);
-    updateBaseLineUI();
   }
 
   // ---------- 工具函数 ----------
@@ -1479,7 +1477,6 @@
                 if (!state.showBaseLine) disablePick();
                 renderChart(true);
               }
-              updateBaseLineUI();
             }
           },
           myRate: {
@@ -1599,31 +1596,6 @@
     var la2 = $('legendA2');
     var ar2 = rangeOf(state.auxData2 || []);
     if (la2) la2.textContent = ar2 ? ar2.mn.toFixed(3) + '~' + ar2.mx.toFixed(3) : '—';
-  }
-
-  // 同步基准线提示文案（点选中 / 已设置 / 未设置）
-  // 静态说明文字已删除：仅在点选基准过程中或已设置基准时显示动态提示，其余时候隐藏
-  function updateBaseLineUI() {
-    var hint = $('baselineHint');
-    if (!hint) return;
-    if (state.pickMode) {
-      hint.innerHTML = '<b style="color:#2f6fed;">请在折线图上点击一下</b>选定基准时间（基准重量取该点重量）';
-      hint.style.display = '';
-      return;
-    }
-    if (state.baselineTime) {
-      var bw = resolveBaseline();
-      if (state.showBaseLine) {
-        hint.innerHTML = '● 基准 <b>' + formatTime(state.baselineTime) + '</b> · 重量 ' +
-          (bw != null ? bw.toFixed(3) + ' kg' : '—') + '（点图表顶部图标可隐藏）';
-      } else {
-        hint.innerHTML = '基准已设但已隐藏（点图表顶部图标可显示）· ' + formatTime(state.baselineTime);
-      }
-      hint.style.display = '';
-    } else {
-      hint.innerHTML = '';
-      hint.style.display = 'none';
-    }
   }
 
   // 同步坐标轴手动输入框的值与越界标红状态
@@ -1999,7 +1971,7 @@
     bindCapRename('aux2Cap', 'aux2Name');
     // 基准线：点选基准 / 清除 / 设定重量
     $('pickBaseline').addEventListener('click', function () {
-      if (state.pickMode) { disablePick(); updateBaseLineUI(); return; }
+      if (state.pickMode) { disablePick(); return; }
       enablePick();
     });
     $('clearBaseline').addEventListener('click', function () {
@@ -2007,7 +1979,6 @@
       state.baselineTime = null;
       disablePick();
       renderChart(true);
-      updateBaseLineUI();
     });
     // 清除 Shift+点击 固定的悬浮标点
     $('clearPin').addEventListener('click', clearPin);
