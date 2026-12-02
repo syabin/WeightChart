@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02e';
+  var APP_VERSION = '2026-12-02f';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -64,6 +64,7 @@
     ratePick1: null,        // 第一个已选数据点 {t,w}；null = 等待选第一个点
     rateRange: null,        // {t1,t2} ms，最近一次点选的时间范围；null = 无框选，统计面板显示当前缩放窗口速率
     rateUnit: 'kg/s',       // 统计面板「变化速率」显示单位；点击卡片循环 kg/s → kg/min → g/s（缩放/框选等操作不重置）
+    pin: null,              // {t: ms} Shift+点击 折线图固定的悬浮标点；竖线+悬浮信息常驻，双击空白或「清除标点」移除
     parsed: [],          // [{t:Date, w:Number, a:Number|null}]
     displayData: [],     // [[Number(ms), Number]] 用于 ECharts 绘制
     auxData: [],         // [[Number(ms), Number], ...] 辅助列绘制
@@ -588,6 +589,7 @@
       $('auxCol2').value = '-1';
       state.trunc = null;        // 新数据集：截断状态一并清空
       state.truncTotal = null;
+      state.pin = null;          // 新数据集：固定标点一并清空
       updateTruncHint();
       // 大数据量保护：与 XLSX 路径同一提示
       if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
@@ -635,6 +637,123 @@
       if (arr[mid].t.getTime() < tms) lo = mid + 1; else hi = mid;
     }
     return lo;
+  }
+
+  // 二分：[ms,...] 结构数组中距 tms 最近值的索引（-1 = 空数组）
+  function nearestIdxInArr(arr, tms) {
+    if (!arr || !arr.length) return -1;
+    var lo = 0, hi = arr.length - 1;
+    while (lo < hi) {
+      var mid = (lo + hi) >> 1;
+      if (arr[mid][0] < tms) lo = mid + 1; else hi = mid;
+    }
+    if (lo > 0 && Math.abs(arr[lo - 1][0] - tms) < Math.abs(arr[lo][0] - tms)) lo--;
+    return lo;
+  }
+
+  // ---------- 悬浮框主体 HTML（tooltip 与 Shift+点击 固定标点共用） ----------
+  function tipBodyHtml(time, wVal, aVal, a2Val) {
+    var auxActive = state.auxCol >= 0;
+    var aux2Active = state.auxCol2 >= 0;
+    var aux1Nm = state.aux1Name || '辅助1';
+    var aux2Nm = state.aux2Name || '辅助2';
+    var html = '<div style="min-width:120px;">' +
+      '<div style="color:#6b7686;">' + time + '</div>' +
+      '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
+    if (auxActive) {
+      html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>' + aux1Nm + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
+    }
+    if (aux2Active) {
+      html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(47,158,111,0.75);margin-right:6px;"></i>' + aux2Nm + (a2Val != null ? '：<b>' + a2Val + '</b>' : '') + '</div>';
+    }
+    // 基准线：差值 = 悬浮处重量 − 基准线重量（正红负绿）
+    // 偏差比例 = (|差值| − 设定重量) / 设定重量
+    // 排版：基准 / 差值 / 偏差 各占一行，避免挤在一行看不全
+    var bw = resolveBaseline();
+    if (bw != null && wVal != null) {
+      var curW = parseFloat(wVal);
+      var diff = curW - bw;
+      var dc = diff >= 0 ? '#e0533d' : '#2f9e6f';   // 正红负绿
+      var sign = diff >= 0 ? '+' : '';
+      var rows = '<div>基准 ' + bw.toFixed(3) + ' kg<span style="color:#9aa3b2;">（' + formatTime(new Date(state.baselineTime)) + '）</span></div>';
+      if (state.setWeight != null && !isNaN(state.setWeight) && state.setWeight !== 0) {
+        var gap = Math.abs(diff) - state.setWeight;
+        var gsign = gap >= 0 ? '+' : '';
+        var ratio = (Math.abs(diff) - state.setWeight) / state.setWeight;
+        var rsign = ratio >= 0 ? '+' : '';
+        // 设定 / 差值 / 差距 / 偏差 分两列显示
+        rows += '<div style="display:flex; gap:18px; margin-top:4px;">'
+          + '<div style="flex:1;">设定 <b>' + state.setWeight.toFixed(3) + ' kg</b></div>'
+          + '<div style="flex:1;">差值 <b style="color:' + dc + ';">' + sign + diff.toFixed(3) + ' kg</b></div>'
+          + '</div>';
+        rows += '<div style="display:flex; gap:18px; margin-top:3px;">'
+          + '<div style="flex:1;">差距 <b>' + gsign + gap.toFixed(3) + ' kg</b></div>'
+          + '<div style="flex:1;">偏差 <b>' + rsign + (ratio * 100).toFixed(3) + '%</b></div>'
+          + '</div>';
+      } else {
+        rows += '<div style="margin-top:3px;">差值 <b style="color:' + dc + ';">' + sign + diff.toFixed(3) + ' kg</b></div>';
+      }
+      html += '<div style="margin-top:4px; border-top:1px dashed #e4e8f0; padding-top:4px;">' + rows + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  // ---------- Shift+点击 固定标点 ----------
+  // 在图上按住 Shift 点击：竖线 + 悬浮信息常驻（按固定时刻取最近数据点重建内容）。
+  // 双击图表空白区域或点「清除标点」移除。缩放时竖线跟随（数据坐标），悬浮框位置同步。
+  function pinAt(px, py) {
+    if (!chart || !state.displayData.length) return;
+    try { if (!chart.containPixel({ gridIndex: 0 }, [px, py])) return; } catch (e) { }
+    var v;
+    try { v = chart.convertFromPixel({ gridIndex: 0 }, [px, py]); } catch (e) { return; }
+    if (!v || v[0] == null || isNaN(v[0])) return;
+    state.pin = { t: v[0] };
+    renderChart(true);
+  }
+  function clearPin() {
+    if (!state.pin) return;
+    state.pin = null;
+    renderChart(true);
+  }
+  function hidePinTip() {
+    var el = $('pinTip');
+    if (el) el.style.display = 'none';
+  }
+  // 重算固定标点悬浮框：内容（固定时刻最近数据点）+ 位置（固定时刻像素 x，缩放后跟随）
+  function updatePinTip() {
+    var el = $('pinTip');
+    if (!el) return;
+    if (!state.pin || !chart || !state.displayData.length) { el.style.display = 'none'; return; }
+    var px;
+    try { px = chart.convertToPixel({ gridIndex: 0 }, [state.pin.t, 0])[0]; } catch (e) { el.style.display = 'none'; return; }
+    if (px == null || isNaN(px)) { el.style.display = 'none'; return; }
+    // 各取固定时刻最近的数据点（重量/辅助1/辅助2 时间戳一致，分别二分）
+    var wi = nearestIdxInArr(state.displayData, state.pin.t);
+    var wVal = (wi >= 0 && state.displayData[wi][1] != null && !isNaN(state.displayData[wi][1])) ? (+state.displayData[wi][1]).toFixed(3) : null;
+    var aVal = null, a2Val = null;
+    if (state.auxCol >= 0 && state.auxData && state.auxData.length) {
+      var ai = nearestIdxInArr(state.auxData, state.pin.t);
+      if (ai >= 0 && state.auxData[ai][1] != null && !isNaN(state.auxData[ai][1])) aVal = (+state.auxData[ai][1]).toFixed(3);
+    }
+    if (state.auxCol2 >= 0 && state.auxData2 && state.auxData2.length) {
+      var a2i = nearestIdxInArr(state.auxData2, state.pin.t);
+      if (a2i >= 0 && state.auxData2[a2i][1] != null && !isNaN(state.auxData2[a2i][1])) a2Val = (+state.auxData2[a2i][1]).toFixed(3);
+    }
+    el.innerHTML = '<div class="cap">📌 标点 · ' + formatTime(new Date(state.pin.t)) + '</div>' +
+      tipBodyHtml(formatTime(new Date(state.pin.t)), wVal, aVal, a2Val) +
+      '<div style="margin-top:3px; color:#9aa3b2; font-size:10.5px;">双击空白处或点「清除标点」移除</div>';
+    el.style.display = 'block';
+    // 位置：竖线右侧 12px，顶部 40px；右侧放不下翻到左侧
+    var card = el.parentNode;
+    if (card) {
+      var cw = card.clientWidth, w = el.offsetWidth;
+      var left = px + 12;
+      if (left + w > cw - 8) left = px - w - 12;
+      if (left < 8) left = 8;
+      el.style.left = left + 'px';
+      el.style.top = '40px';
+    }
   }
 
   // ---------- 数据截断 ----------
@@ -855,6 +974,7 @@
     $('auxCol2').value = '-1';
     state.trunc = null;          // 新数据集：截断状态一并清空
     state.truncTotal = null;
+    state.pin = null;            // 新数据集：固定标点一并清空
     updateTruncHint();
 
     updateAll();
@@ -1212,21 +1332,32 @@
     // 注：已按需求移除图上的「上料 ▲ / 出料 ▼」markPoint 标记（用户反馈不准确）。
     // 上料/出料判定仍在统计面板与数据预览表中保留。
 
-    // 基准线：y = 解析出的基准重量，仅在 state.showBaseLine 为 true 时绘制（红色横线 50% 透明）
+    // markLine 合并：①基准线（y = 基准重量，红色横线，仅 showBaseLine 时）
+    // ②Shift+点击 固定标点（x = 固定时刻，紫色竖线，数据坐标随缩放自动跟随）
     var baseW = resolveBaseline();
+    var mlData = [];
     if (baseW != null) {
+      mlData.push({
+        yAxis: baseW, name: '基准',
+        lineStyle: { color: 'rgba(255,59,48,0.5)', type: 'dashed', width: 1.6 },
+        label: {
+          show: true, position: 'insideEndTop', color: '#ff3b30', fontSize: 11,
+          formatter: function () { return '基准 ' + baseW.toFixed(3) + ' kg'; }
+        }
+      });
+    }
+    if (state.pin) {
+      mlData.push({
+        xAxis: state.pin.t, name: '标点',
+        lineStyle: { color: 'rgba(123,97,255,0.75)', type: 'dashed', width: 1.4 },
+        label: { show: false }
+      });
+    }
+    if (mlData.length) {
       series.markLine = {
         silent: true,
         symbol: ['none', 'none'],
-        lineStyle: { color: 'rgba(255,59,48,0.5)', type: 'dashed', width: 1.6 },
-        label: {
-          show: true,
-          position: 'insideEndTop',
-          color: '#ff3b30',
-          fontSize: 11,
-          formatter: function () { return '基准 ' + baseW.toFixed(3) + ' kg'; }
-        },
-        data: [{ yAxis: baseW, name: '基准' }]
+        data: mlData
       };
     }
 
@@ -1299,46 +1430,7 @@
             else if (pp.seriesName === aux2Nm) a2Val = (+v).toFixed(3);
             else wVal = (+v).toFixed(3);
           }
-          var html = '<div style="min-width:120px;">' +
-            '<div style="color:#6b7686;">' + time + '</div>' +
-            '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
-          if (auxActive) {
-            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>' + aux1Nm + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
-          }
-          if (aux2Active) {
-            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(47,158,111,0.75);margin-right:6px;"></i>' + aux2Nm + (a2Val != null ? '：<b>' + a2Val + '</b>' : '') + '</div>';
-          }
-          // 基准线：差值 = 悬浮处重量 − 基准线重量（正红负绿）
-          // 偏差比例 = (|差值| − 设定重量) / 设定重量
-          // 排版：基准 / 差值 / 偏差 各占一行，避免挤在一行看不全
-          var bw = resolveBaseline();
-          if (bw != null && wVal != null) {
-            var curW = parseFloat(wVal);
-            var diff = curW - bw;
-            var dc = diff >= 0 ? '#e0533d' : '#2f9e6f';   // 正红负绿
-            var sign = diff >= 0 ? '+' : '';
-            var rows = '<div>基准 ' + bw.toFixed(3) + ' kg<span style="color:#9aa3b2;">（' + formatTime(state.baselineTime) + '）</span></div>';
-            if (state.setWeight != null && !isNaN(state.setWeight) && state.setWeight !== 0) {
-              var gap = Math.abs(diff) - state.setWeight;
-              var gsign = gap >= 0 ? '+' : '';
-              var ratio = (Math.abs(diff) - state.setWeight) / state.setWeight;
-              var rsign = ratio >= 0 ? '+' : '';
-              // 设定 / 差值 / 差距 / 偏差 分两列显示
-              rows += '<div style="display:flex; gap:18px; margin-top:4px;">'
-                + '<div style="flex:1;">设定 <b>' + state.setWeight.toFixed(3) + ' kg</b></div>'
-                + '<div style="flex:1;">差值 <b style="color:' + dc + ';">' + sign + diff.toFixed(3) + ' kg</b></div>'
-                + '</div>';
-              rows += '<div style="display:flex; gap:18px; margin-top:3px;">'
-                + '<div style="flex:1;">差距 <b>' + gsign + gap.toFixed(3) + ' kg</b></div>'
-                + '<div style="flex:1;">偏差 <b>' + rsign + (ratio * 100).toFixed(3) + '%</b></div>'
-                + '</div>';
-            } else {
-              rows += '<div style="margin-top:3px;">差值 <b style="color:' + dc + ';">' + sign + diff.toFixed(3) + ' kg</b></div>';
-            }
-            html += '<div style="margin-top:4px; border-top:1px dashed #e4e8f0; padding-top:4px;">' + rows + '</div>';
-          }
-          html += '</div>';
-          return html;
+          return tipBodyHtml(time, wVal, aVal, a2Val);
         }
       },
       toolbox: {
@@ -1445,6 +1537,8 @@
       series: seriesArr
     };
     chart.setOption(opt, true);
+    // Shift+点击 固定标点：重渲染后悬浮框位置/内容同步（竖线是数据坐标，随缩放自动跟随）
+    if (state.pin) updatePinTip(); else hidePinTip();
     // 图例里的「辅助折线」随开关切换；名称跟随卡片双击改名
     var legendAux = $('legendAux');
     if (legendAux) legendAux.style.display = auxActive ? '' : 'none';
@@ -1774,10 +1868,18 @@
           renderPreview(range);
         }, 200);
       });
-      // 点选基准：点选模式下在网格区内点击，取该处最近数据点时间为基准时间
+      // 缩放时固定标点悬浮框跟随竖线移动（立即，不防抖；只是换算像素+innerHTML，开销小）
+      chart.on('datazoom', function () { updatePinTip(); });
+      // 点选基准 / 速率点选 / Shift+点击 固定标点
       chart.getZr().on('click', function (e) {
         if (state.pickMode) { pickBaselineAt(e.offsetX, e.offsetY); return; }
-        if (state.rateMode) pickRateAt(e.offsetX, e.offsetY);
+        if (state.rateMode) { pickRateAt(e.offsetX, e.offsetY); return; }
+        var ev = e.event || {};
+        if (ev.shiftKey) pinAt(e.offsetX, e.offsetY);
+      });
+      // 双击空白区域清除固定标点（点到折线/标记等元素上不清除，避免误触）
+      chart.getZr().on('dblclick', function (e) {
+        if (state.pin && e.target == null) clearPin();
       });
     }
     $('file').addEventListener('change', function (e) {
@@ -1883,6 +1985,8 @@
       renderChart(true);
       updateBaseLineUI();
     });
+    // 清除 Shift+点击 固定的悬浮标点
+    $('clearPin').addEventListener('click', clearPin);
     $('setWeight').addEventListener('input', function (e) {
       var v = parseFloat(e.target.value);
       state.setWeight = isNaN(v) ? null : v;   // tooltip 每次悬浮实时读取，无需重渲染
