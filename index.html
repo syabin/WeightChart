@@ -35,13 +35,14 @@
   .vsep{width:1px; align-self:stretch; background:var(--line);}
   .field{display:flex; flex-direction:column; gap:3px; min-width:0;}
   .field>label{font-size:11px; color:var(--muted); font-weight:600; white-space:nowrap;}
-  select, input[type="number"], input[type="text"]{
+  select, input[type="number"], input[type="text"], input[type="datetime-local"]{
     height:28px; border:1px solid var(--line); border-radius:7px; padding:0 8px; font-size:12.5px;
     background:#fff; color:var(--ink); min-width:82px; outline:none;
   }
   select{width:230px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden;}
   select#sheet{width:150px;}
   .num-s{width:70px; min-width:70px; padding:0 6px;}
+  .dt-s{width:172px; min-width:172px; padding:0 6px; font-size:12px;}
   /* 列卡片：标题色 = 曲线色，列选择与其坐标轴范围竖向一一对应 */
   .colcard{border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; width:238px; display:flex; flex-direction:column; gap:5px; border-top:3px solid var(--line);}
   .colcard>.cap{font-size:11.5px; font-weight:650; white-space:nowrap;}
@@ -215,8 +216,20 @@
         </div>
       </div>
 
+      <div class="grp">
+        <div class="cap">数据截断</div>
+        <div class="grp-body">
+          <button type="button" class="btn ghost axis-reset" id="truncView" title="把当前缩放窗口之外的数据全部丢弃，只保留可视区间">截取当前视图</button>
+          <span class="ilab">从</span><input type="datetime-local" id="truncStart" class="dt-s" title="截取起点（留空 = 数据头）" />
+          <span class="ilab">到</span><input type="datetime-local" id="truncEnd" class="dt-s" title="截取终点（留空 = 数据尾）" />
+          <button type="button" class="btn ghost axis-reset" id="truncApply" title="只保留输入区间内的数据，其余丢弃">截取</button>
+          <button type="button" class="btn ghost axis-reset" id="truncCancel" title="恢复全量数据">取消截断</button>
+        </div>
+      </div>
+
     </div>
     <div class="hint" id="baselineHint" style="display:none; margin-top:7px;"></div>
+    <div class="hint" id="truncHint" style="display:none; margin-top:4px; background:#fff8e6; border:1px solid #ffe58f; border-radius:8px; padding:5px 10px; color:#8a6d1b;"></div>
     <div class="hint" id="dragLog" style="margin-top:4px; color:#8a93a3; display:none;">拖拽日志：等待拖入文件…</div>
   </div>
 

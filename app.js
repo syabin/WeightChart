@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02a';
+  var APP_VERSION = '2026-12-02b';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -42,6 +42,8 @@
     weightCol: 1,
     auxCol: -1,         // -1 = 未启用
     auxCol2: -1,        // 第二辅助列，-1 = 未启用；独立右轴（绿色），量纲与辅助1不同
+    trunc: null,        // {t1,t2} ms | null：数据截断窗口；激活时只保留区间内的点，其余直接丢弃
+    truncTotal: null,   // 截断时的原始点数（仅用于提示展示）
     windowSec: 10,
     deltaKg: 0.01,
     highlightStable: true,
@@ -582,6 +584,9 @@
       $('auxCol').value = String(state.auxCol);
       state.auxCol2 = -1;
       $('auxCol2').value = '-1';
+      state.trunc = null;        // 新数据集：截断状态一并清空
+      state.truncTotal = null;
+      updateTruncHint();
       // 大数据量保护：与 XLSX 路径同一提示
       if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
         return;
@@ -616,7 +621,7 @@
       });
     }
     out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
-    state.parsed = out;
+    state.parsed = applyTrunc(out);
   }
 
   // 二分：数组内第一个时间 ≥ tms 的索引（-1 = 空数组）
@@ -628,6 +633,51 @@
       if (arr[mid].t.getTime() < tms) lo = mid + 1; else hi = mid;
     }
     return lo;
+  }
+
+  // ---------- 数据截断 ----------
+  // 解析层生效：trunc 激活时只保留 [t1,t2] 内的点，区间外的数据直接丢弃，
+  // 不参与图形绘制、统计、预览、速率等任何后续操作
+  function applyTrunc(arr) {
+    if (!state.trunc || !arr.length) return arr;
+    var lo = nearestIdxIn(arr, state.trunc.t1);
+    var hi = nearestIdxIn(arr, state.trunc.t2);
+    if (hi >= 0 && hi < arr.length && arr[hi].t.getTime() <= state.trunc.t2) hi++;
+    if (lo < 0) lo = 0;
+    if (hi < lo) hi = lo;
+    return arr.slice(lo, hi);
+  }
+  // 执行截断：t1/t2 可为 null（= 数据头/尾）；截断后缩放复位到全量（= 保留段）
+  function doTruncate(t1, t2) {
+    if (!state.parsed.length) return;
+    var t0 = state.parsed[0].t.getTime();
+    var tn = state.parsed[state.parsed.length - 1].t.getTime();
+    if (t1 == null) t1 = t0;
+    if (t2 == null) t2 = tn;
+    if (t1 < t0) t1 = t0;
+    if (t2 > tn) t2 = tn;
+    if (!(t1 < t2)) { alert('截取区间无效：起始时间必须早于结束时间'); return; }
+    state.truncTotal = state.parsed.length;   // 截断前点数
+    state.trunc = { t1: t1, t2: t2 };
+    updateAll(false);                          // 重解析并应用截断，缩放回全量
+  }
+  function cancelTrunc() {
+    if (!state.trunc) return;
+    state.trunc = null;
+    state.truncTotal = null;
+    updateTruncHint();
+    updateAll(false);
+  }
+  function updateTruncHint() {
+    var el = $('truncHint');
+    if (!el) return;
+    if (!state.trunc) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    var kept = state.parsed.length;
+    el.innerHTML = '<b style="color:#e0533d;">✂ 已截断</b> ' +
+      formatTime(new Date(state.trunc.t1)) + ' ~ ' + formatTime(new Date(state.trunc.t2)) +
+      ' · 保留 <b>' + kept.toLocaleString() + '</b> 点（原 ' +
+      (state.truncTotal != null ? state.truncTotal.toLocaleString() : '—') + ' 点），区间外数据已丢弃，不参与绘制与统计。点「取消截断」恢复全量。';
+    el.style.display = '';
   }
   // 取点用：时间上离 tms 最近的点索引（替代 O(n) 线性扫描）
   function nearestIndexByTime(tms) {
@@ -775,6 +825,9 @@
     $('auxCol').value = String(state.auxCol);
     state.auxCol2 = -1;
     $('auxCol2').value = '-1';
+    state.trunc = null;          // 新数据集：截断状态一并清空
+    state.truncTotal = null;
+    updateTruncHint();
 
     updateAll();
   }
@@ -822,7 +875,7 @@
       });
     }
     out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
-    state.parsed = out;
+    state.parsed = applyTrunc(out);
   }
 
   // 窗口波动(range-window)检测 + 事件段聚合
@@ -1607,6 +1660,7 @@
     var range = state.followZoom ? getCurrentRange() : null;
     renderStats(range);
     renderPreview(range);
+    updateTruncHint();
   }
 
   // ---------- 坐标轴手动 min/max ----------
@@ -1713,6 +1767,26 @@
     $('wAxisReset').addEventListener('click', function () { resetAxis('w'); });
     $('aAxisReset').addEventListener('click', function () { resetAxis('a'); });
     $('a2AxisReset').addEventListener('click', function () { resetAxis('a2'); });
+    // 数据截断
+    $('truncView').addEventListener('click', function () {
+      if (!state.parsed.length) return;
+      var range = getCurrentRange();
+      if (!range) { alert('请先在图上缩放到要保留的区间'); return; }
+      var t0 = state.parsed[0].t.getTime();
+      var tn = state.parsed[state.parsed.length - 1].t.getTime();
+      if (range[0] <= t0 && range[1] >= tn) { alert('当前已是全量视图：请先在图上缩放到要保留的区间，或在下方手动输入起止时间。'); return; }
+      doTruncate(range[0], range[1]);
+    });
+    $('truncApply').addEventListener('click', function () {
+      if (!state.parsed.length) return;
+      var sv = $('truncStart').value, ev = $('truncEnd').value;
+      var t1 = sv ? new Date(sv).getTime() : null;
+      var t2 = ev ? new Date(ev).getTime() : null;
+      if (t1 == null && t2 == null) { alert('请输入起始时间或结束时间（至少填一个，留空一侧表示保留到数据头/尾）'); return; }
+      if ((t1 != null && isNaN(t1)) || (t2 != null && isNaN(t2))) { alert('时间格式无效'); return; }
+      doTruncate(t1, t2);
+    });
+    $('truncCancel').addEventListener('click', cancelTrunc);
     // 基准线：点选基准 / 清除 / 设定重量
     $('pickBaseline').addEventListener('click', function () {
       if (state.pickMode) { disablePick(); updateBaseLineUI(); return; }
