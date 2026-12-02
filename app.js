@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02m';
+  var APP_VERSION = '2026-12-02n';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1982,6 +1982,20 @@
     });
     // 清除 Shift+点击 固定的悬浮标点
     $('clearPin').addEventListener('click', clearPin);
+    // 控制栏总开关：隐藏/显示整个控制区卡片（记忆到 localStorage，刷新保持）
+    var ctrlCard = $('ctrlCard');
+    var tcBtn = $('toggleControls');
+    function setControlsVisible(v) {
+      if (ctrlCard) ctrlCard.style.display = v ? '' : 'none';
+      if (tcBtn) tcBtn.textContent = v ? '隐藏控制栏 ▲' : '显示控制栏 ▼';
+      try { localStorage.setItem('wcControlsVisible', v ? '1' : '0'); } catch (e) { }
+    }
+    if (tcBtn) {
+      tcBtn.addEventListener('click', function () {
+        setControlsVisible(!ctrlCard || ctrlCard.style.display === 'none');
+      });
+      try { if (localStorage.getItem('wcControlsVisible') === '0') setControlsVisible(false); } catch (e) { }
+    }
     $('setWeight').addEventListener('input', function (e) {
       var v = parseFloat(e.target.value);
       state.setWeight = isNaN(v) ? null : v;   // tooltip 每次悬浮实时读取，无需重渲染
