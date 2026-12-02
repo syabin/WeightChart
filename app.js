@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-01c';
+  var APP_VERSION = '2026-12-02a';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -41,6 +41,7 @@
     timeCol: 0,
     weightCol: 1,
     auxCol: -1,         // -1 = 未启用
+    auxCol2: -1,        // 第二辅助列，-1 = 未启用；独立右轴（绿色），量纲与辅助1不同
     windowSec: 10,
     deltaKg: 0.01,
     highlightStable: true,
@@ -49,6 +50,7 @@
     // 手动坐标轴：null = 跟随默认（无余量），数字 = 手动值（全程保留，不随缩放重置）
     manualWMin: null, manualWMax: null,
     manualAMin: null, manualAMax: null,
+    manualA2Min: null, manualA2Max: null,
     showBaseLine: false,    // 基准线默认不显示，点工具栏「基准线」按钮才显示
     baselineTime: null,     // Date | null，在图上点选得到；基准重量自动取该时间点重量
     initZoom: null,         // {start,end} 或 null：载入数据集时「初始缩放」快照；双击还原按钮回到这里
@@ -61,6 +63,7 @@
     parsed: [],          // [{t:Date, w:Number, a:Number|null}]
     displayData: [],     // [[Number(ms), Number]] 用于 ECharts 绘制
     auxData: [],         // [[Number(ms), Number], ...] 辅助列绘制
+    auxData2: [],        // [[Number(ms), Number], ...] 第二辅助列绘制
     isEvent: [],         // Boolean[]
     eventType: [],       // 'load'|'unload'|null
     stableFlags: [],     // Boolean[] true=平稳(噪声)
@@ -577,6 +580,8 @@
       $('timeCol').value = String(state.timeCol);
       $('weightCol').value = String(state.weightCol);
       $('auxCol').value = String(state.auxCol);
+      state.auxCol2 = -1;
+      $('auxCol2').value = '-1';
       // 大数据量保护：与 XLSX 路径同一提示
       if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
         return;
@@ -593,7 +598,7 @@
   function loadCsvData() {
     var lines = state.csvLines;
     if (!lines) return;
-    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol;
+    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol, a2Col = state.auxCol2;
     var start = state.hasHeader ? 1 : 0;
     var out = [];
     for (var i = start; i < lines.length; i++) {
@@ -603,7 +608,12 @@
       var w = parseWeight(p[wCol]);
       if (t == null || isNaN(w)) continue;
       var a = (aCol >= 0) ? parseWeight(p[aCol]) : null;
-      out.push({ t: t, w: w, a: (aCol >= 0 && !isNaN(a)) ? a : null });
+      var a2 = (a2Col >= 0) ? parseWeight(p[a2Col]) : null;
+      out.push({
+        t: t, w: w,
+        a: (aCol >= 0 && !isNaN(a)) ? a : null,
+        a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
+      });
     }
     out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
     state.parsed = out;
@@ -763,17 +773,22 @@
     $('timeCol').value = String(state.timeCol);
     $('weightCol').value = String(state.weightCol);
     $('auxCol').value = String(state.auxCol);
+    state.auxCol2 = -1;
+    $('auxCol2').value = '-1';
 
     updateAll();
   }
 
   function buildColumnSelectors() {
-    var tc = $('timeCol'), wc = $('weightCol'), ac = $('auxCol');
-    tc.innerHTML = ''; wc.innerHTML = ''; ac.innerHTML = '';
+    var tc = $('timeCol'), wc = $('weightCol'), ac = $('auxCol'), ac2 = $('auxCol2');
+    tc.innerHTML = ''; wc.innerHTML = ''; ac.innerHTML = ''; ac2.innerHTML = '';
     // 辅助列第一项为「无」
     var noOpt = document.createElement('option');
     noOpt.value = '-1'; noOpt.textContent = '无';
     ac.appendChild(noOpt);
+    var noOpt2 = document.createElement('option');
+    noOpt2.value = '-1'; noOpt2.textContent = '无';
+    ac2.appendChild(noOpt2);
     // 有表头时把列标题名带上（列字母·标题名），无表头退回纯列字母
     var header = (state.hasHeader && state.header) ? state.header : null;
     for (var c = 0; c < state.colCount; c++) {
@@ -782,13 +797,14 @@
       var o1 = document.createElement('option'); o1.value = String(c); o1.textContent = label; o1.title = label;
       var o2 = document.createElement('option'); o2.value = String(c); o2.textContent = label; o2.title = label;
       var o3 = document.createElement('option'); o3.value = String(c); o3.textContent = label; o3.title = label;
-      tc.appendChild(o1); wc.appendChild(o2); ac.appendChild(o3);
+      var o4 = document.createElement('option'); o4.value = String(c); o4.textContent = label; o4.title = label;
+      tc.appendChild(o1); wc.appendChild(o2); ac.appendChild(o3); ac2.appendChild(o4);
     }
   }
 
   function parseData() {
     var rows = state.rows;
-    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol;
+    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol, a2Col = state.auxCol2;
     var start = state.hasHeader ? 1 : 0;
     var out = [];
     for (var i = start; i < rows.length; i++) {
@@ -798,7 +814,12 @@
       var w = parseWeight(r[wCol]);
       if (t == null || isNaN(w)) continue;
       var a = (aCol >= 0) ? parseWeight(r[aCol]) : null;
-      out.push({ t: t, w: w, a: (aCol >= 0 && !isNaN(a)) ? a : null });
+      var a2 = (a2Col >= 0) ? parseWeight(r[a2Col]) : null;
+      out.push({
+        t: t, w: w,
+        a: (aCol >= 0 && !isNaN(a)) ? a : null,
+        a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
+      });
     }
     out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
     state.parsed = out;
@@ -960,11 +981,22 @@
       }
     }
     state.auxData = auxData;
+    // 第二辅助列（独立右轴，绿色）
+    var aux2Active = state.auxCol2 >= 0;
+    var auxData2 = [];
+    if (aux2Active) {
+      for (var pi2 = 0; pi2 < state.parsed.length; pi2++) {
+        var p2 = state.parsed[pi2];
+        if (p2.a2 != null && !isNaN(p2.a2)) auxData2.push([p2.t.getTime(), p2.a2]);
+      }
+    }
+    state.auxData2 = auxData2;
 
     // 大时间缺口处断开折线：缺口两侧不再连成一条长直线（统计/预览仍用全量 parsed，不受影响）
     var gapThr = gapThreshold(state.displayData);
     var seriesData = splitByGaps(state.displayData, gapThr);
     var auxSeriesData = auxActive ? splitByGaps(auxData, gapThr) : auxData;
+    var aux2SeriesData = aux2Active ? splitByGaps(auxData2, gapThr) : auxData2;
 
     // 默认上下界（无余量，仅按数据本身）：直接取 displayData 的真实 min/max
     function rawMinMax(arr) {
@@ -1002,10 +1034,23 @@
         aMax = state.manualAMax != null ? state.manualAMax : roundToStep(aRaw.max + aPad, aStep, 'up');
       } else { aMin = 0; aMax = 0; aStep = 1; }
     }
+    // 第二辅助轴（独立 min/max，与辅助1量纲无关）
+    var a2Raw, a2Min, a2Max, a2Step;
+    if (aux2Active) {
+      a2Raw = rawMinMax(auxData2);
+      if (a2Raw) {
+        var a2Span = a2Raw.max - a2Raw.min;
+        a2Step = niceStep(a2Span);
+        var a2Pad = a2Span > 0 ? a2Span * 0.02 : Math.abs(a2Raw.max || 1) * 0.05;
+        a2Min = state.manualA2Min != null ? state.manualA2Min : roundToStep(a2Raw.min - a2Pad, a2Step, 'down');
+        a2Max = state.manualA2Max != null ? state.manualA2Max : roundToStep(a2Raw.max + a2Pad, a2Step, 'up');
+      } else { a2Min = 0; a2Max = 0; a2Step = 1; }
+    }
 
     // 轴标签小数位随台阶自适应（小量级数据不再全显示 0.00；至少保留 2 位）
     var wDec = Math.max(2, stepDecimals(wStep));
     var aDec = Math.max(2, stepDecimals(aStep));
+    var a2Dec = Math.max(2, stepDecimals(a2Step || 1));
 
     var series = {
       name: '重量',
@@ -1050,6 +1095,29 @@
       };
       seriesArr.push(auxSeries);
       series.z = 3;          // 重量线在上层
+    }
+    // 第二辅助系列：独立右轴，绿色（z 与辅助1同级，都在重量线下层）
+    var aux2Series = null;
+    if (aux2Active) {
+      aux2Series = {
+        name: '辅助2',
+        type: 'line',
+        // y 轴索引动态：辅助1 未启用时辅助2 直接顶到索引 1
+        yAxisIndex: auxActive ? 2 : 1,
+        showSymbol: false,
+        smooth: false,
+        step: state.stepLine ? 'end' : false,
+        progressive: 4000,
+        progressiveThreshold: 5000000,
+        connectNulls: false,
+        animation: false,
+        z: 2,
+        data: aux2SeriesData,
+        lineStyle: { width: 1.4, color: 'rgba(47,158,111,0.75)' },
+        itemStyle: { color: 'rgba(47,158,111,0.75)' }
+      };
+      seriesArr.push(aux2Series);
+      series.z = 3;
     }
 
     if (state.highlightStable && state.stableRanges.length) {
@@ -1098,7 +1166,7 @@
 
     var opt = {
       backgroundColor: '#fff',
-      grid: { left: 60, right: auxActive ? 64 : 24, top: 34, bottom: 70 },
+      grid: { left: 60, right: (auxActive && aux2Active) ? 110 : (auxActive || aux2Active) ? 64 : 24, top: 34, bottom: 70 },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'line', lineStyle: { color: '#9aa3b2' } },
@@ -1138,13 +1206,14 @@
             if (params[pi].value && params[pi].value[1] != null && !isNaN(params[pi].value[1])) { p = params[pi]; break; }
           }
           var time = formatTime(new Date(p.value[0]));
-          // 固定三行：时间 / 重量 / 辅助，无对应数据则该值显示 —
-          var wVal = null, aVal = null;
+          // 固定行：时间 / 重量 / 辅助 / 辅助2，无对应数据则该值显示 —
+          var wVal = null, aVal = null, a2Val = null;
           for (var i = 0; i < params.length; i++) {
             var pp = params[i];
             var v = pp.value && pp.value[1];
             if (v == null || isNaN(v)) continue;
             if (pp.seriesName === '辅助') aVal = (+v).toFixed(3);
+            else if (pp.seriesName === '辅助2') a2Val = (+v).toFixed(3);
             else wVal = (+v).toFixed(3);
           }
           var html = '<div style="min-width:120px;">' +
@@ -1152,6 +1221,9 @@
             '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
           if (auxActive) {
             html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>辅助' + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
+          }
+          if (aux2Active) {
+            html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(47,158,111,0.75);margin-right:6px;"></i>辅助2' + (a2Val != null ? '：<b>' + a2Val + '</b>' : '') + '</div>';
           }
           // 基准线：差值 = 悬浮处重量 − 基准线重量（正红负绿）
           // 偏差比例 = (|差值| − 设定重量) / 设定重量
@@ -1242,8 +1314,9 @@
         axisLine: { lineStyle: { color: '#c7cedb' } },
         axisLabel: { color: '#6b7686' }
       },
-      yAxis: auxActive ? [
-        {
+      yAxis: (function () {
+        // y 轴动态构建：重量(左) + 辅助1(右,橙) + 辅助2(右偏移,绿)
+        var arr = [{
           type: 'value',
           name: '重量 (kg)',
           min: wMin,
@@ -1251,28 +1324,37 @@
           nameTextStyle: { color: '#6b7686' },
           axisLabel: { color: '#6b7686', formatter: function (v) { return v.toFixed(wDec); } },
           splitLine: { lineStyle: { color: '#eef1f6' } }
-        },
-        {
-          type: 'value',
-          name: colLabel(state.auxCol),
-          min: aMin,
-          max: aMax,
-          position: 'right',
-          nameTextStyle: { color: '#ff7a1a' },
-          axisLabel: { color: '#ff7a1a', formatter: function (v) { return v.toFixed(aDec); } },
-          splitLine: { show: false }
+        }];
+        if (auxActive) {
+          arr.push({
+            type: 'value',
+            name: colLabel(state.auxCol),
+            min: aMin,
+            max: aMax,
+            position: 'right',
+            nameTextStyle: { color: '#ff7a1a' },
+            axisLine: { show: true, lineStyle: { color: 'rgba(255,122,26,0.5)' } },
+            axisLabel: { color: '#ff7a1a', formatter: function (v) { return v.toFixed(aDec); } },
+            splitLine: { show: false }
+          });
         }
-      ] : [
-        {
-          type: 'value',
-          name: '重量 (kg)',
-          min: wMin,
-          max: wMax,
-          nameTextStyle: { color: '#6b7686' },
-          axisLabel: { color: '#6b7686', formatter: function (v) { return v.toFixed(wDec); } },
-          splitLine: { lineStyle: { color: '#eef1f6' } }
+        if (aux2Active) {
+          arr.push({
+            type: 'value',
+            name: colLabel(state.auxCol2),
+            min: a2Min,
+            max: a2Max,
+            position: 'right',
+            offset: auxActive ? 48 : 0,   // 与辅助1的轴错开，不叠在一起
+            nameTextStyle: { color: '#2f9e6f' },
+            axisLine: { show: true, lineStyle: { color: 'rgba(47,158,111,0.75)' } },
+            axisTick: { show: false },
+            axisLabel: { color: '#2f9e6f', formatter: function (v) { return v.toFixed(a2Dec); } },
+            splitLine: { show: false }
+          });
         }
-      ],
+        return arr;
+      })(),
       dataZoom: [
         { type: 'inside', filterMode: 'none', start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 },
         { type: 'slider', filterMode: 'none', height: 22, bottom: 18, start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 }
@@ -1283,8 +1365,10 @@
     // 图例里的「辅助折线」随开关切换
     var legendAux = $('legendAux');
     if (legendAux) legendAux.style.display = auxActive ? '' : 'none';
+    var legendAux2 = $('legendAux2');
+    if (legendAux2) legendAux2.style.display = aux2Active ? '' : 'none';
     // 同步坐标轴输入区默认值 + 越界标红
-    syncAxisInputs(wRaw, aRaw);
+    syncAxisInputs(wRaw, aRaw, a2Raw);
     // 图例当前值（末点）
     updateLegendValues();
   }
@@ -1307,6 +1391,9 @@
     if (lw) lw.textContent = wr ? wr.mn.toFixed(2) + '~' + wr.mx.toFixed(2) + ' kg' : '—';
     var ar = rangeOf(state.auxData);
     if (la) la.textContent = ar ? ar.mn.toFixed(3) + '~' + ar.mx.toFixed(3) : '—';
+    var la2 = $('legendA2');
+    var ar2 = rangeOf(state.auxData2 || []);
+    if (la2) la2.textContent = ar2 ? ar2.mn.toFixed(3) + '~' + ar2.mx.toFixed(3) : '—';
   }
 
   // 同步基准线提示文案（点选中 / 已设置 / 未设置）
@@ -1335,7 +1422,7 @@
   }
 
   // 同步坐标轴手动输入框的值与越界标红状态
-  function syncAxisInputs(wRaw, aRaw) {
+  function syncAxisInputs(wRaw, aRaw, a2Raw) {
     function fmt(v) { return v == null || !isFinite(v) ? '' : (Math.round(v * 100) / 100).toString(); }
     function setVal(id, val, raw, minField, maxField) {
       var el = $(id);
@@ -1356,12 +1443,25 @@
     // 重量（左轴）
     setVal('wMin', state.manualWMin, wRaw, 0, undefined);
     setVal('wMax', state.manualWMax, wRaw, undefined, 0);
-    // 辅助（右轴）
+    // 辅助1（右轴）
+    var auxOn = state.auxCol >= 0;
     var auxBox = $('auxAxisField');
-    if (auxBox) auxBox.style.display = state.auxCol >= 0 ? '' : 'none';
-    if (state.auxCol >= 0) {
+    if (auxBox) auxBox.style.display = auxOn ? '' : 'none';
+    var auxRow = $('auxAxisRow');
+    if (auxRow) auxRow.style.display = auxOn ? '' : 'none';
+    if (auxOn) {
       setVal('aMin', state.manualAMin, aRaw, 0, undefined);
       setVal('aMax', state.manualAMax, aRaw, undefined, 0);
+    }
+    // 辅助2（右轴，独立量纲）
+    var aux2On = state.auxCol2 >= 0;
+    var auxBox2 = $('auxAxisField2');
+    if (auxBox2) auxBox2.style.display = aux2On ? '' : 'none';
+    var auxRow2 = $('auxAxisRow2');
+    if (auxRow2) auxRow2.style.display = aux2On ? '' : 'none';
+    if (aux2On) {
+      setVal('a2Min', state.manualA2Min, a2Raw, 0, undefined);
+      setVal('a2Max', state.manualA2Max, a2Raw, undefined, 0);
     }
   }
 
@@ -1522,15 +1622,17 @@
     };
   }
   function resetAxis(which) {
-    var keys = which === 'w' ? ['manualWMin', 'manualWMax'] : ['manualAMin', 'manualAMax'];
+    var keys = which === 'w' ? ['manualWMin', 'manualWMax']
+      : which === 'a2' ? ['manualA2Min', 'manualA2Max']
+        : ['manualAMin', 'manualAMax'];
     keys.forEach(function (k) { state[k] = null; });
-    var ids = which === 'w' ? ['wMin', 'wMax'] : ['aMin', 'aMax'];
+    var ids = which === 'w' ? ['wMin', 'wMax'] : which === 'a2' ? ['a2Min', 'a2Max'] : ['aMin', 'aMax'];
     ids.forEach(function (id) { var el = $(id); if (el) el.dataset.synced = '0'; });
     updateAll(true);
   }
   function clearAxisManual() {
-    ['manualWMin', 'manualWMax', 'manualAMin', 'manualAMax'].forEach(function (k) { state[k] = null; });
-    ['wMin', 'wMax', 'aMin', 'aMax'].forEach(function (id) {
+    ['manualWMin', 'manualWMax', 'manualAMin', 'manualAMax', 'manualA2Min', 'manualA2Max'].forEach(function (k) { state[k] = null; });
+    ['wMin', 'wMax', 'aMin', 'aMax', 'a2Min', 'a2Max'].forEach(function (id) {
       var el = $(id); if (el) { el.dataset.synced = '0'; el.classList.remove('axis-bad'); }
     });
   }
@@ -1585,6 +1687,11 @@
       state.auxCol = +e.target.value;
       updateAll(true);
     });
+    // 辅助2：独立右轴（绿色）；切换时保留缩放
+    $('auxCol2').addEventListener('change', function (e) {
+      state.auxCol2 = +e.target.value;
+      updateAll(true);
+    });
     $('windowSec').addEventListener('input', function (e) {
       var v = parseFloat(e.target.value);
       if (isNaN(v) || v <= 0) { v = 1; e.target.value = v; }
@@ -1601,8 +1708,11 @@
     $('wMax').addEventListener('change', onAxisInput('wMax', 'manualWMax'));
     $('aMin').addEventListener('change', onAxisInput('aMin', 'manualAMin'));
     $('aMax').addEventListener('change', onAxisInput('aMax', 'manualAMax'));
+    $('a2Min').addEventListener('change', onAxisInput('a2Min', 'manualA2Min'));
+    $('a2Max').addEventListener('change', onAxisInput('a2Max', 'manualA2Max'));
     $('wAxisReset').addEventListener('click', function () { resetAxis('w'); });
     $('aAxisReset').addEventListener('click', function () { resetAxis('a'); });
+    $('a2AxisReset').addEventListener('click', function () { resetAxis('a2'); });
     // 基准线：点选基准 / 清除 / 设定重量
     $('pickBaseline').addEventListener('click', function () {
       if (state.pickMode) { disablePick(); updateBaseLineUI(); return; }
