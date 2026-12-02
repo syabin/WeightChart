@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-01b';
+  var APP_VERSION = '2026-12-01c';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1579,7 +1579,8 @@
       state.hasHeader = e.target.checked; buildColumnSelectors(); updateAll();
     });
     $('timeCol').addEventListener('change', function (e) { state.timeCol = +e.target.value; updateAll(); });
-    $('weightCol').addEventListener('change', function (e) { state.weightCol = +e.target.value; updateAll(); });
+    // 重量列切换：时间轴不变，保留当前缩放窗口，不让视图跳回全量
+    $('weightCol').addEventListener('change', function (e) { state.weightCol = +e.target.value; updateAll(true); });
     $('auxCol').addEventListener('change', function (e) {
       state.auxCol = +e.target.value;
       updateAll(true);
