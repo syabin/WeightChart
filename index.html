@@ -179,7 +179,7 @@
         <div class="cap" style="color:#2f6fed;">重量</div>
         <select id="weightCol"></select>
         <div class="range-cap" id="weightAxisField">重量的坐标轴范围（左轴）</div>
-        <div class="range-row">
+        <div class="range-row" id="weightAxisRow">
           <input type="number" id="wMin" class="axis-input" placeholder="最小" />
           <input type="number" id="wMax" class="axis-input" placeholder="最大" />
           <button type="button" class="btn ghost axis-reset" id="wAxisReset" title="恢复默认（无余量）">默认</button>
@@ -255,7 +255,7 @@
       <div id="chart"></div>
       <div id="pinTips"></div>
       <div class="legend">
-        <span><i class="dot" style="background:#2f6fed"></i>重量（视图）：<b id="legendW" style="color:#1f2733;">—</b></span>
+        <span id="legendWWrap"><i class="dot" style="background:#2f6fed"></i>重量（视图）：<b id="legendW" style="color:#1f2733;">—</b></span>
         <span id="legendAux" style="display:none;"><i class="dot" style="background:#ff7a1a"></i><span id="legendAux1Label">辅助1（视图）：</span><b id="legendA" style="color:#1f2733;">—</b></span>
         <span id="legendAux2" style="display:none;"><i class="dot" style="background:#2f9e6f"></i><span id="legendAux2Label">辅助2（视图）：</span><b id="legendA2" style="color:#1f2733;">—</b></span>
         <span><i class="dot" style="background:rgba(154,163,178,0.5)"></i>平稳段（抖动&lt;阈值）</span>

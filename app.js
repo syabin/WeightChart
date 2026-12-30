@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-02o';
+  var APP_VERSION = '2026-12-30a';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -136,7 +136,7 @@
 
   // 解析基准重量：按基准时间在 parsed 里取最近数据点的重量（基准重量 = 基准时间的重量）
   function resolveBaseline() {
-    if (!state.showBaseLine || state.baselineTime == null || !state.parsed.length) return null;
+    if (state.weightCol < 0 || !state.showBaseLine || state.baselineTime == null || !state.parsed.length) return null;
     var target = state.baselineTime.getTime();
     var idx = nearestIndexByTime(target);   // 二分取最近点，替代 O(n) 线性扫描（每次 tooltip 都会调用）
     if (idx < 0) return null;
@@ -176,7 +176,7 @@
     if (el) el.style.display = 'none';
   }
   function enableRate() {
-    if (!chart || !state.parsed.length) return;
+    if (!chart || !state.parsed.length || state.weightCol < 0) return;
     disablePick();
     state.rateMode = true;
     state.ratePick1 = null;
@@ -258,7 +258,7 @@
 
   // 进入点选模式：光标变十字，等待用户在图上点击
   function enablePick() {
-    if (!chart || !state.parsed.length) return;
+    if (!chart || !state.parsed.length || state.weightCol < 0) return;
     state.pickMode = true;
     try { chart.getZr().setCursorStyle('crosshair'); } catch (e) { }
   }
@@ -613,12 +613,12 @@
       var p = splitCsvLine(lines[i], state.csvDelimiter);
       if (!p.length) continue;
       var t = parseTime(p[tCol]);
-      var w = parseWeight(p[wCol]);
-      if (t == null || isNaN(w)) continue;
+      var w = wCol >= 0 ? parseWeight(p[wCol]) : null;
+      if (t == null || (wCol >= 0 && isNaN(w))) continue;
       var a = (aCol >= 0) ? parseWeight(p[aCol]) : null;
       var a2 = (a2Col >= 0) ? parseWeight(p[a2Col]) : null;
       out.push({
-        t: t, w: w,
+        t: t, w: (wCol >= 0 && !isNaN(w)) ? w : null,
         a: (aCol >= 0 && !isNaN(a)) ? a : null,
         a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
       });
@@ -652,13 +652,16 @@
 
   // ---------- 悬浮框主体 HTML（tooltip 与 Shift+点击 固定标点共用） ----------
   function tipBodyHtml(time, wVal, aVal, a2Val) {
+    var wActive = state.weightCol >= 0;
     var auxActive = state.auxCol >= 0;
     var aux2Active = state.auxCol2 >= 0;
     var aux1Nm = state.aux1Name || '辅助1';
     var aux2Nm = state.aux2Name || '辅助2';
     var html = '<div style="min-width:120px;">' +
-      '<div style="color:#6b7686;">' + time + '</div>' +
-      '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
+      '<div style="color:#6b7686;">' + time + '</div>';
+    if (wActive) {
+      html += '<div style="margin-top:4px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:#2f6fed;margin-right:6px;"></i>重量' + (wVal != null ? '：<b>' + wVal + ' kg</b>' : '') + '</div>';
+    }
     if (auxActive) {
       html += '<div style="margin-top:3px;"><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,122,26,0.5);margin-right:6px;"></i>' + aux1Nm + (aVal != null ? '：<b>' + aVal + '</b>' : '') + '</div>';
     }
@@ -1003,7 +1006,10 @@
   function buildColumnSelectors() {
     var tc = $('timeCol'), wc = $('weightCol'), ac = $('auxCol'), ac2 = $('auxCol2');
     tc.innerHTML = ''; wc.innerHTML = ''; ac.innerHTML = ''; ac2.innerHTML = '';
-    // 辅助列第一项为「无」
+    // 重量列与辅助列第一项均为「无」（重量=无 时只画辅助列，不画重量线）
+    var noOptW = document.createElement('option');
+    noOptW.value = '-1'; noOptW.textContent = '无';
+    wc.appendChild(noOptW);
     var noOpt = document.createElement('option');
     noOpt.value = '-1'; noOpt.textContent = '无';
     ac.appendChild(noOpt);
@@ -1032,12 +1038,12 @@
       var r = rows[i];
       if (!r) continue;
       var t = parseTime(r[tCol]);
-      var w = parseWeight(r[wCol]);
-      if (t == null || isNaN(w)) continue;
+      var w = wCol >= 0 ? parseWeight(r[wCol]) : null;
+      if (t == null || (wCol >= 0 && isNaN(w))) continue;
       var a = (aCol >= 0) ? parseWeight(r[aCol]) : null;
       var a2 = (a2Col >= 0) ? parseWeight(r[a2Col]) : null;
       out.push({
-        t: t, w: w,
+        t: t, w: (wCol >= 0 && !isNaN(w)) ? w : null,
         a: (aCol >= 0 && !isNaN(a)) ? a : null,
         a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
       });
@@ -1161,6 +1167,15 @@
   }
 
   function compute() {
+    if (state.weightCol < 0) {
+      // 重量列=无：仅保留时间轴与辅助列，不做重量波动/事件/统计分析
+      var disp = new Array(state.parsed.length);
+      for (var i = 0; i < state.parsed.length; i++) disp[i] = [state.parsed[i].t.getTime(), null];
+      state.displayData = disp;
+      state.isEvent = []; state.eventType = []; state.stableFlags = []; state.stableRanges = []; state.events = [];
+      state.stats = null;
+      return;
+    }
     var res = analyzeData(state.parsed);
     state.displayData = res.displayData;
     state.isEvent = res.isEvent;
@@ -1192,6 +1207,7 @@
       }
     }
     var data = state.displayData;
+    var wActive = state.weightCol >= 0;
     var auxActive = state.auxCol >= 0;
     var auxData = [];
     if (auxActive) {
@@ -1224,6 +1240,7 @@
       var min = Infinity, max = -Infinity;
       for (var i = 0; i < arr.length; i++) {
         var v = arr[i][1];
+        if (v == null || isNaN(v)) continue;
         if (v < min) min = v;
         if (v > max) max = v;
       }
@@ -1231,7 +1248,7 @@
       return { min: min, max: max };
     }
     var wData = state.displayData;
-    var wRaw = rawMinMax(wData);
+    var wRaw = wActive ? rawMinMax(wData) : null;
     // 默认值：按数据跨度自适应台阶；数据前后各留 2% 余量后向两侧取整。
     // 这样负值/小量级数据也能完整落在轴上，不会被裁掉。
     var wMin, wMax, wStep;
@@ -1294,13 +1311,13 @@
       areaStyle: { color: 'rgba(47,111,237,0.05)' }
     };
 
-    var seriesArr = [series];
+    var seriesArr = wActive ? [series] : [];
     var auxSeries = null;
     if (auxActive) {
       auxSeries = {
         name: state.aux1Name || '辅助1',
         type: 'line',
-        yAxisIndex: 1,
+        yAxisIndex: wActive ? 1 : 0,
         showSymbol: false,
         smooth: false,
         step: state.stepLine ? 'end' : false,
@@ -1323,8 +1340,8 @@
       aux2Series = {
         name: state.aux2Name || '辅助2',
         type: 'line',
-        // y 轴索引动态：辅助1 未启用时辅助2 直接顶到索引 1
-        yAxisIndex: auxActive ? 2 : 1,
+        // y 轴索引动态：重量=无时辅助1顶到索引0；辅助1未启用时辅助2顶到下一根
+        yAxisIndex: (wActive ? 1 : 0) + (auxActive ? 1 : 0),
         showSymbol: false,
         smooth: false,
         step: state.stepLine ? 'end' : false,
@@ -1341,7 +1358,7 @@
       series.z = 3;
     }
 
-    if (state.highlightStable && state.stableRanges.length) {
+    if (wActive && state.highlightStable && state.stableRanges.length) {
       series.markArea = {
         silent: true,
         itemStyle: { color: 'rgba(154,163,178,0.06)' },
@@ -1375,15 +1392,16 @@
         });
       }
     }
-    if (mlData.length) {
-      series.markLine = {
+    if (mlData.length && seriesArr.length) {
+      // 挂到首个可见系列（重量=无 时挂到第一条辅助系列，保证标点竖线仍显示）
+      seriesArr[0].markLine = {
         silent: true,
         symbol: ['none', 'none'],
         data: mlData
       };
     }
 
-    if (state.events.length && state.events.length <= 300) {
+    if (wActive && state.events.length && state.events.length <= 300) {
       series.markPoint = {
         symbolSize: 9,
         data: state.events.map(function (e) {
@@ -1400,7 +1418,7 @@
 
     var opt = {
       backgroundColor: '#fff',
-      grid: { left: 60, right: (auxActive && aux2Active) ? 110 : (auxActive || aux2Active) ? 64 : 24, top: 34, bottom: 70 },
+      grid: { left: wActive ? 60 : 24, right: (auxActive && aux2Active) ? 110 : (auxActive || aux2Active) ? 64 : 24, top: 34, bottom: 70 },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'line', lineStyle: { color: '#9aa3b2' } },
@@ -1511,16 +1529,19 @@
         axisLabel: { color: '#6b7686' }
       },
       yAxis: (function () {
-        // y 轴动态构建：重量(左) + 辅助1(右,橙) + 辅助2(右偏移,绿)
-        var arr = [{
-          type: 'value',
-          name: '重量 (kg)',
-          min: wMin,
-          max: wMax,
-          nameTextStyle: { color: '#6b7686' },
-          axisLabel: { color: '#6b7686', formatter: function (v) { return v.toFixed(wDec); } },
-          splitLine: { lineStyle: { color: '#eef1f6' } }
-        }];
+        // y 轴动态构建：重量(左，仅 wActive) + 辅助1(右,橙) + 辅助2(右偏移,绿)
+        var arr = [];
+        if (wActive) {
+          arr.push({
+            type: 'value',
+            name: '重量 (kg)',
+            min: wMin,
+            max: wMax,
+            nameTextStyle: { color: '#6b7686' },
+            axisLabel: { color: '#6b7686', formatter: function (v) { return v.toFixed(wDec); } },
+            splitLine: { lineStyle: { color: '#eef1f6' } }
+          });
+        }
         if (auxActive) {
           arr.push({
             type: 'value',
@@ -1560,7 +1581,9 @@
     chart.setOption(opt, true);
     // Shift+点击 固定标点：重渲染后悬浮框位置/内容同步（竖线是数据坐标，随缩放自动跟随）
     if (state.pins.length) updatePinTip(); else hidePinTip();
-    // 图例里的「辅助折线」随开关切换；名称跟随卡片双击改名
+    // 图例里的「重量/辅助折线」随开关切换；名称跟随卡片双击改名
+    var legendW2 = $('legendWWrap');
+    if (legendW2) legendW2.style.display = wActive ? '' : 'none';
     var legendAux = $('legendAux');
     if (legendAux) legendAux.style.display = auxActive ? '' : 'none';
     var legendAux2 = $('legendAux2');
@@ -1581,6 +1604,7 @@
       var mn = Infinity, mx = -Infinity;
       for (var i = 0; i < arr.length; i++) {
         var v = arr[i][1];
+        if (v == null || isNaN(v)) continue;
         if (v < mn) mn = v;
         if (v > mx) mx = v;
       }
@@ -1617,7 +1641,11 @@
       }
       el.classList.toggle('axis-bad', bad);
     }
-    // 重量（左轴）
+    // 重量（左轴）：重量列=无 时隐藏整组范围输入
+    var wActive = state.weightCol >= 0;
+    var wBox = $('weightAxisField'), wRow = $('weightAxisRow');
+    if (wBox) wBox.style.display = wActive ? '' : 'none';
+    if (wRow) wRow.style.display = wActive ? '' : 'none';
     setVal('wMin', state.manualWMin, wRaw, 0, undefined);
     setVal('wMax', state.manualWMax, wRaw, undefined, 0);
     // 辅助1（右轴）
@@ -1644,6 +1672,7 @@
 
   function renderStats(range) {
     var box = $('stats');
+    if (state.weightCol < 0) { box.innerHTML = '<div class="empty" style="padding:18px;">未选择重量列</div>'; return; }
     var s;
     if (range && state.parsed.length) {
       // 二分定位视图起止索引，仅取子集分析（防全量遍历卡顿）
@@ -1759,17 +1788,17 @@
     }
 
     // 在当前视图内重新计算事件/平稳标记，保证与统计面板一致（仅 ≤limit 行，安全）
-    var viewRes = analyzeData(viewData);
+    var viewRes = state.weightCol < 0 ? null : analyzeData(viewData);
 
     var html = '<table><thead><tr><th class="l">#</th><th class="l">时间</th><th>重量(kg)</th><th class="l">标记</th></tr></thead><tbody>';
     for (var k = 0; k < viewData.length; k++) {
       var idx = viewIdx[k];
       var role, cls;
-      if (viewRes.isEvent[k]) { role = viewRes.eventType[k] === 'load' ? '上料' : '出料'; cls = viewRes.eventType[k]; }
-      else if (viewRes.stableFlags[k]) { role = '平稳'; cls = 'stable'; }
-      else { role = '起点'; cls = 'start'; }
+      if (viewRes && viewRes.isEvent[k]) { role = viewRes.eventType[k] === 'load' ? '上料' : '出料'; cls = viewRes.eventType[k]; }
+      else if (viewRes && viewRes.stableFlags[k]) { role = '平稳'; cls = 'stable'; }
+      else { role = viewRes ? '起点' : '—'; cls = viewRes ? 'start' : 'stable'; }
       html += '<tr><td class="l">' + (idx + 1) + '</td><td class="l">' + formatTime(viewData[k].t) +
-        '</td><td>' + viewData[k].w.toFixed(3) + '</td><td class="l"><span class="pill ' + cls + '">' + role + '</span></td></tr>';
+        '</td><td>' + (viewData[k].w != null ? viewData[k].w.toFixed(3) : '—') + '</td><td class="l"><span class="pill ' + cls + '">' + role + '</span></td></tr>';
     }
     html += '</tbody></table>';
     html += '<div class="hint" style="padding:6px 10px;">（显示当前区域前 ' + limit + ' 行，共 ' + rows.length + ' 行）</div>';
