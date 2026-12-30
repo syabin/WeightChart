@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-30a';
+  var APP_VERSION = '2026-12-30b';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1416,6 +1416,19 @@
       };
     }
 
+    // 没有任何可见曲线（重量=无 且 辅助1/辅助2 均为无）：直接清空图表。
+    // ECharts 5 对空 series/yAxis 调用 setOption 会抛 "Cannot read properties of undefined (reading 'master')"，
+    // 且会破坏内部状态，导致之后重新选列也一直白屏、统计/预览停在上一次结果。
+    if (!seriesArr.length) {
+      chart.clear();
+      hidePinTip();
+      $('legendWWrap').style.display = 'none';
+      $('legendAux').style.display = 'none';
+      $('legendAux2').style.display = 'none';
+      syncAxisInputs(null, null, null);
+      return;
+    }
+
     var opt = {
       backgroundColor: '#fff',
       grid: { left: wActive ? 60 : 24, right: (auxActive && aux2Active) ? 110 : (auxActive || aux2Active) ? 64 : 24, top: 34, bottom: 70 },
@@ -1578,7 +1591,10 @@
       ],
       series: seriesArr
     };
-    chart.setOption(opt, true);
+    // 轴数量/位置变化（如重量=无后辅助轴顶到索引 0）偶发 ECharts 内部状态残留，
+    // 失败时清空后重试一次，保证图表和后续统计刷新不被中断。
+    try { chart.setOption(opt, true); }
+    catch (err) { chart.clear(); chart.setOption(opt, true); }
     // Shift+点击 固定标点：重渲染后悬浮框位置/内容同步（竖线是数据坐标，随缩放自动跟随）
     if (state.pins.length) updatePinTip(); else hidePinTip();
     // 图例里的「重量/辅助折线」随开关切换；名称跟随卡片双击改名
