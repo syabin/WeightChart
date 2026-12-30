@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-30b';
+  var APP_VERSION = '2026-12-30c';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -122,6 +122,22 @@
     var median = gaps[Math.floor(gaps.length / 2)];
     return Math.max(median * 60, 60000);   // 至少 1 分钟
   }
+  // 最小缩放时间跨度（ms）：≈2 个采样间隔，防止超深放大到窗口内无点的退化状态。
+  // 抽样估算中位数间隔，不排序全量数据，百万点也只 O(2000)。
+  function minZoomSpan() {
+    var n = state.parsed.length;
+    if (n < 2) return 1;
+    var step = Math.max(1, Math.floor(n / 2000));
+    var gaps = [];
+    for (var i = step; i < n; i += step) {
+      var d = (state.parsed[i].t.getTime() - state.parsed[i - step].t.getTime()) / step;
+      if (d > 0) gaps.push(d);
+    }
+    if (!gaps.length) return 1;
+    gaps.sort(function (a, b) { return a - b; });
+    return Math.max(1, Math.ceil(gaps[Math.floor(gaps.length / 2)] * 2));
+  }
+
   function splitByGaps(data, threshold) {
     if (!isFinite(threshold) || data.length < 2) return data;
     var out = [];
@@ -733,7 +749,7 @@
     for (var k = 0; k < state.pins.length; k++) {
       var px;
       try { px = chart.convertToPixel({ gridIndex: 0 }, [state.pins[k].t, 0])[0]; } catch (e) { continue; }
-      if (px == null || isNaN(px)) continue;
+      if (px == null || !isFinite(px)) continue;
       // 各取固定时刻最近的数据点（重量/辅助1/辅助2 时间戳一致，分别二分）
       var wi = nearestIdxInArr(state.displayData, state.pins[k].t);
       var wVal = (wi >= 0 && state.displayData[wi][1] != null && !isNaN(state.displayData[wi][1])) ? (+state.displayData[wi][1]).toFixed(3) : null;
@@ -760,7 +776,7 @@
       var el = kids[j];
       var px2 = null;
       try { px2 = chart.convertToPixel({ gridIndex: 0 }, [state.pins[j].t, 0])[0]; } catch (e) { }
-      if (px2 == null || isNaN(px2)) px2 = 0;
+      if (px2 == null || !isFinite(px2)) px2 = 0;
       var left = px2 + 12;
       // 与左侧已放置的悬浮框重叠 → 依次右移
       for (var q = 0; q < placed.length; q++) {
@@ -1585,9 +1601,13 @@
         }
         return arr;
       })(),
+      // 超深缩放防崩：
+      // 1) filterMode:'filter' 让 ECharts 先把窗口外数据裁掉再绘制，缩放耗时只与可见点数有关，
+      //    不再每次滚轮都全量重绘几十万/上百万点（统计/预览/图例本来就基于 state.parsed 自行二分计算，不受影响）。
+      // 2) minValueSpan 限制最小窗口 ≈ 2 个采样间隔，避免缩到亚毫秒级、窗口内 0 个点的退化状态。
       dataZoom: [
-        { type: 'inside', filterMode: 'none', start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 },
-        { type: 'slider', filterMode: 'none', height: 22, bottom: 18, start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 }
+        { type: 'inside', filterMode: 'filter', minValueSpan: minZoomSpan(), start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 },
+        { type: 'slider', filterMode: 'filter', minValueSpan: minZoomSpan(), height: 22, bottom: 18, start: savedZoom ? savedZoom.start : 0, end: savedZoom ? savedZoom.end : 100 }
       ],
       series: seriesArr
     };
@@ -1763,6 +1783,7 @@
       s = t0 + (t1 - t0) * st / 100;
       e = t0 + (t1 - t0) * en / 100;
     }
+    if (!isFinite(s) || !isFinite(e)) return null;
     if (s > e) { var tmp = s; s = e; e = tmp; }
     return [s, e];
   }
