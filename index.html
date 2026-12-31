@@ -34,41 +34,42 @@
   header h1{font-size:15px; margin:0; font-weight:600; letter-spacing:.2px; text-wrap:balance;}
   header .tag{font:inherit; font-size:11px; color:var(--muted); background:var(--accent-soft); border:1px solid var(--accent-soft); padding:2px 8px; border-radius:20px; font-weight:600; cursor:pointer; line-height:1.45;}
   header .tag:hover{color:var(--accent-dark); border-color:var(--line-strong);}
-  .wrap{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px; padding:10px 14px 12px; max-width:1700px; width:100%; margin:0 auto;}
+  .wrap{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:8px; padding:6px 12px 8px; max-width:1700px; width:100%; margin:0 auto;}
   .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; box-shadow:var(--shadow-sm);}
+  #ctrlCard{padding:6px 10px;}
   /* 控件区：固定两行（行1=数据文件+列卡片，行2=基准线+识别·显示+数据截断），行内可换行 */
-  .controls{display:flex; flex-direction:column; gap:8px;}
-  .controls-row{display:flex; flex-wrap:wrap; gap:8px 10px; align-items:stretch;}
-  .grp{background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; display:flex; flex-direction:column; gap:5px; transition:border-color var(--dur);}
-  .grp>.cap{font-size:10.5px; color:var(--muted); font-weight:600; white-space:nowrap; letter-spacing:.3px;}
-  .grp-body{display:flex; gap:7px; align-items:center; flex-wrap:nowrap;}
-  .ilab{font-size:11px; color:var(--muted); white-space:nowrap;}
-  .inline-set{display:inline-flex; gap:5px; align-items:center; white-space:nowrap;}
+  .controls{display:flex; flex-direction:column; gap:5px;}
+  .controls-row{display:flex; flex-wrap:wrap; gap:5px 8px; align-items:stretch;}
+  .grp{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:4px 8px 5px; flex:0 0 auto; display:flex; flex-direction:column; gap:3px; transition:border-color var(--dur);}
+  .grp>.cap{font-size:10px; color:var(--muted); font-weight:600; white-space:nowrap; letter-spacing:.3px; line-height:1.3;}
+  .grp-body{display:flex; gap:4px; align-items:center; flex-wrap:nowrap;}
+  .ilab{font-size:10.5px; color:var(--muted); white-space:nowrap;}
+  .inline-set{display:inline-flex; gap:4px; align-items:center; white-space:nowrap;}
   .vsep{width:1px; align-self:stretch; background:var(--line);}
   .field{display:flex; flex-direction:column; gap:3px; min-width:0;}
   .field>label{font-size:11px; color:var(--muted); font-weight:600; white-space:nowrap;}
   select, input[type="number"], input[type="text"], input[type="datetime-local"]{
-    height:28px; border:1px solid var(--line); border-radius:7px; padding:0 8px; font-size:12.5px;
-    background:var(--card); color:var(--ink); min-width:82px; outline:none;
+    height:24px; border:1px solid var(--line); border-radius:6px; padding:0 6px; font-size:12px;
+    background:var(--card); color:var(--ink); min-width:74px; outline:none;
     font-variant-numeric:tabular-nums;
     transition:border-color var(--dur), box-shadow var(--dur);
   }
   select::placeholder, input::placeholder{color:var(--stable);}
   select{width:230px; text-overflow:ellipsis; white-space:nowrap; overflow:hidden;}
   select#sheet{width:150px;}
-  .num-s{width:70px; min-width:70px; padding:0 6px;}
-  .dt-s{width:172px; min-width:172px; padding:0 6px; font-size:12px;}
+  .num-s{width:62px; min-width:62px; padding:0 5px;}
+  .dt-s{width:150px; min-width:150px; padding:0 5px; font-size:11.5px;}
   /* 列卡片：标题色 = 曲线色，列选择与其坐标轴范围竖向一一对应 */
-  .colcard{background:var(--surface); border:1px solid var(--line); border-radius:9px; padding:6px 10px 8px; flex:0 0 auto; width:238px; display:flex; flex-direction:column; gap:5px; border-top:3px solid var(--line); transition:border-color var(--dur);}
-  .colcard>.cap{font-size:11.5px; font-weight:600; white-space:nowrap; letter-spacing:.2px;}
+  .colcard{background:var(--surface); border:1px solid var(--line); border-radius:8px; padding:4px 8px 5px; flex:0 0 auto; width:238px; display:flex; flex-direction:column; gap:3px; border-top:2px solid var(--line); transition:border-color var(--dur);}
+  .colcard>.cap{font-size:11px; font-weight:600; white-space:nowrap; letter-spacing:.2px; line-height:1.3;}
   .colcard select{width:100%; min-width:0;}
-  .range-cap{font-size:10.5px; color:var(--muted); white-space:nowrap;}
+  .range-cap{font-size:10px; color:var(--muted); white-space:nowrap; line-height:1.3;}
   .range-row{display:flex; gap:4px; align-items:center;}
   select:focus, input:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
   .btn{
-    height:28px; display:inline-flex; align-items:center; justify-content:center;
-    border:1px solid var(--accent); background:var(--accent); color:#fff !important; border-radius:7px;
-    padding:0 12px; font-size:12.5px; cursor:pointer; font-weight:600; white-space:nowrap;
+    height:24px; display:inline-flex; align-items:center; justify-content:center;
+    border:1px solid var(--accent); background:var(--accent); color:#fff !important; border-radius:6px;
+    padding:0 8px; font-size:12px; cursor:pointer; font-weight:600; white-space:nowrap;
     transition:background-color var(--dur), border-color var(--dur), box-shadow var(--dur), transform var(--press) var(--ease-out);
   }
   .btn:hover{background:var(--accent-dark); border-color:var(--accent-dark);}
@@ -76,19 +77,19 @@
   .btn.ghost{background:var(--card); border-color:var(--line-strong); color:var(--accent) !important;}
   .btn.ghost:hover{background:var(--accent-soft); border-color:var(--accent); color:var(--accent-dark) !important;}
   .btn:focus-visible, header .tag:focus-visible, .chk input:focus-visible, .stat[role="button"]:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
-  .chkrow{height:28px; display:flex; align-items:center; gap:12px;}
-  .chk{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; color:var(--ink); cursor:pointer; user-select:none; white-space:nowrap;}
-  .chk input{width:15px; height:15px; accent-color:var(--accent); cursor:pointer;}
+  .chkrow{height:24px; display:flex; align-items:center; gap:8px;}
+  .chk{display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--ink); cursor:pointer; user-select:none; white-space:nowrap;}
+  .chk input{width:14px; height:14px; accent-color:var(--accent); cursor:pointer;}
   .filebtn{color:#fff;}
   .filebtn:hover{background:var(--accent-dark); border-color:var(--accent-dark);}
   .filebtn input{display:none;}
   .hint{font-size:11px; color:var(--muted);}
   .drop-hint{font-size:11px; color:var(--muted);}
   .drop-hint.hidden{display:none;}
-  .filename{height:28px; display:flex; align-items:center; font-size:12.5px; font-weight:600; color:var(--accent); max-width:200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .filename{height:24px; display:flex; align-items:center; font-size:12px; font-weight:600; color:var(--accent); max-width:200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   /* 最近文件缓存下拉 */
   .recent-wrap{position:relative;}
-  .filedd{height:28px; min-width:30px; padding:0 8px; font-size:12px;}
+  .filedd{height:24px; min-width:30px; padding:0 8px; font-size:11.5px;}
   .recent-menu{position:absolute; top:100%; left:0; margin-top:4px; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow-pop); min-width:250px; max-width:340px; max-height:280px; overflow-y:auto; overscroll-behavior:contain; padding:4px;}
   .recent-item{display:block; width:100%; border:0; background:transparent; text-align:left; font:inherit; padding:6px 9px; border-radius:6px; cursor:pointer; transition:background-color var(--dur);}
   .recent-item:hover{background:var(--accent-soft);}
@@ -99,9 +100,9 @@
   .recent-clear{display:block; width:100%; border:0; border-top:1px solid var(--line); background:transparent; padding:7px 9px; margin-top:4px; border-radius:6px; cursor:pointer; color:var(--load-ink); font:inherit; font-size:12px; font-weight:600; text-align:center; transition:background-color var(--dur);}
   .recent-clear:hover{background:var(--danger-soft);}
   .axis-row{display:flex; gap:5px; align-items:center;}
-  .axis-input{width:74px; min-width:74px; font-size:12px; padding:0 7px;}
-  #timeFmt{width:100%; min-width:0; font-size:11.5px; padding:0 7px;}
-  .axis-reset{height:28px; padding:0 10px; font-size:12px;}
+  .axis-input{width:66px; min-width:66px; font-size:11.5px; padding:0 6px;}
+  #timeFmt{width:100%; min-width:0; font-size:11.5px; padding:0 6px;}
+  .axis-reset{height:24px; padding:0 7px; font-size:11.5px;}
   .axis-input.axis-bad{border-color:var(--load); box-shadow:0 0 0 2px var(--danger-soft); color:var(--load); font-weight:600;}
   /* 拖拽浮层 */
   #dropzone{position:fixed; inset:0; z-index:9999; display:none; align-items:center; justify-content:center; background:rgba(47,111,237,.10); backdrop-filter:blur(2px); border:3px dashed var(--accent); border-radius:16px; pointer-events:none;}
@@ -160,7 +161,7 @@
 <header>
   <h1>重量波动折线图分析</h1>
   <button type="button" class="tag" id="appVer" title="点击显示 / 隐藏拖拽日志">v—</button>
-  <button type="button" class="btn ghost" id="toggleControls" aria-controls="ctrlCard" aria-expanded="true" style="height:26px; padding:0 10px; font-size:12px;" title="隐藏/显示下方控制栏（隐藏后图表区域更大）">隐藏控制栏 ▲</button>
+  <button type="button" class="btn ghost" id="toggleControls" aria-controls="ctrlCard" aria-expanded="true" style="height:24px; padding:0 9px; font-size:11.5px;" title="隐藏/显示下方控制栏（隐藏后图表区域更大）">隐藏控制栏 ▲</button>
 </header>
 
 <div class="wrap">
