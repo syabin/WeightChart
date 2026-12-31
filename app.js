@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-31a';
+  var APP_VERSION = '2026-12-31b';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -631,10 +631,6 @@
       state.truncTotal = null;
       state.pins = [];           // 新数据集：固定标点一并清空
       updateTruncHint();
-      // 大数据量保护：与 XLSX 路径同一提示
-      if (lines.length > 500000 && !window.confirm('当前文件约 ' + lines.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
-        return;
-      }
       logDrag('✓ 解析完成：' + name + '（分隔符：' + delimName(delim) + '，' + lines.length + ' 行）');
       updateAll();
     } catch (err) {
@@ -1073,11 +1069,6 @@
     var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null, raw: true, blankrows: false });
     while (rows.length && rows[rows.length - 1].every(function (c) { return c == null || c === ''; })) rows.pop();
     state.rows = rows;
-
-    // 大数据量保护：超过阈值弹确认，避免误拖巨文件直接爆栈（16 万级不会触发）
-    if (rows.length > 500000 && !window.confirm('当前工作表约 ' + rows.length.toLocaleString() + ' 行，数据量很大，可能出现卡顿甚至崩溃。仍要继续加载吗？')) {
-      return;
-    }
 
     var cc = 0;
     rows.forEach(function (r) { if (r && r.length > cc) cc = r.length; });
