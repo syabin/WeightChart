@@ -6,14 +6,15 @@
 <title>重量波动折线图分析</title>
 <style>
   :root{
-    --bg:#f4f6fb; --card:#ffffff; --surface:#fbfcfe; --ink:#1f2733; --muted:#6b7686;
+    --bg:#f4f6fb; --card:#ffffff; --surface:#fbfcfe; --ink:#1f2733; --muted:#5c6675;
     --line:#e4e8f0; --line-strong:#cddcf8; --accent:#2f6fed; --accent-dark:#265ed4; --accent-soft:#eaf1ff;
-    --load:#e0533d; --unload:#2f9e6f; --stable:#9aa3b2; --aux1:#ff7a1a; --pin:#7b61ff;
+    --load:#e0533d; --load-ink:#c0392b; --unload:#2f9e6f; --aux2-ink:#237a55;
+    --stable:#9aa3b2; --aux1:#ff7a1a; --aux1-ink:#b85408; --pin:#7b61ff;
     --danger-soft:#fdeae6; --success-soft:#e6f5ee; --neutral-soft:#eef1f6; --th-bg:#f0f3f9;
     --warn-bg:#fff8e6; --warn-line:#ffe58f; --warn-ink:#8a6d1b;
     --shadow-sm:0 1px 2px rgba(31,39,51,.04);
     --shadow-pop:0 8px 24px rgba(31,39,51,.14);
-    --dur:140ms;
+    --dur:140ms; --press:150ms; --ease-out:cubic-bezier(0.2, 0, 0, 1);
   }
   *{box-sizing:border-box;}
   html,body{height:100%;}
@@ -21,14 +22,18 @@
     margin:0; display:flex; flex-direction:column; overflow:hidden;
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
     background:var(--bg); color:var(--ink); font-size:13px; line-height:1.45;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
   }
+  .skip-link{position:absolute; left:8px; top:-40px; z-index:10000; background:var(--accent); color:#fff; padding:6px 12px; border-radius:7px; text-decoration:none; font-weight:600; transition:top var(--press) var(--ease-out);}
+  .skip-link:focus{top:8px;}
   header{
     flex:0 0 auto; padding:9px 18px; background:var(--card); border-bottom:1px solid var(--line);
     box-shadow:var(--shadow-sm);
     display:flex; align-items:center; gap:10px;
   }
-  header h1{font-size:15px; margin:0; font-weight:600; letter-spacing:.2px;}
-  header .tag{font-size:11px; color:var(--muted); background:var(--accent-soft); border:1px solid var(--accent-soft); padding:2px 8px; border-radius:20px; font-weight:600;}
+  header h1{font-size:15px; margin:0; font-weight:600; letter-spacing:.2px; text-wrap:balance;}
+  header .tag{font:inherit; font-size:11px; color:var(--muted); background:var(--accent-soft); border:1px solid var(--accent-soft); padding:2px 8px; border-radius:20px; font-weight:600; cursor:pointer; line-height:1.45;}
+  header .tag:hover{color:var(--accent-dark); border-color:var(--line-strong);}
   .wrap{flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:10px; padding:10px 14px 12px; max-width:1700px; width:100%; margin:0 auto;}
   .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; box-shadow:var(--shadow-sm);}
   /* 控件区：固定两行（行1=数据文件+列卡片，行2=基准线+识别·显示+数据截断），行内可换行 */
@@ -64,12 +69,13 @@
     height:28px; display:inline-flex; align-items:center; justify-content:center;
     border:1px solid var(--accent); background:var(--accent); color:#fff !important; border-radius:7px;
     padding:0 12px; font-size:12.5px; cursor:pointer; font-weight:600; white-space:nowrap;
-    transition:background-color var(--dur), border-color var(--dur), box-shadow var(--dur);
+    transition:background-color var(--dur), border-color var(--dur), box-shadow var(--dur), transform var(--press) var(--ease-out);
   }
   .btn:hover{background:var(--accent-dark); border-color:var(--accent-dark);}
+  .btn:not(:disabled):active{transform:scale(.96);}
   .btn.ghost{background:var(--card); border-color:var(--line-strong); color:var(--accent) !important;}
-  .btn.ghost:hover{background:var(--accent-soft); border-color:var(--accent);}
-  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .btn.ghost:hover{background:var(--accent-soft); border-color:var(--accent); color:var(--accent-dark) !important;}
+  .btn:focus-visible, header .tag:focus-visible, .chk input:focus-visible, .stat[role="button"]:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
   .chkrow{height:28px; display:flex; align-items:center; gap:12px;}
   .chk{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; color:var(--ink); cursor:pointer; user-select:none; white-space:nowrap;}
   .chk input{width:15px; height:15px; accent-color:var(--accent); cursor:pointer;}
@@ -79,17 +85,18 @@
   .hint{font-size:11px; color:var(--muted);}
   .drop-hint{font-size:11px; color:var(--muted);}
   .drop-hint.hidden{display:none;}
-  .filename{height:28px; display:flex; align-items:center; font-size:12.5px; font-weight:600; color:var(--accent); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .filename{height:28px; display:flex; align-items:center; font-size:12.5px; font-weight:600; color:var(--accent); max-width:200px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   /* 最近文件缓存下拉 */
   .recent-wrap{position:relative;}
   .filedd{height:28px; min-width:30px; padding:0 8px; font-size:12px;}
-  .recent-menu{position:absolute; top:100%; left:0; margin-top:4px; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow-pop); min-width:250px; max-width:340px; max-height:280px; overflow-y:auto; padding:4px;}
-  .recent-item{padding:6px 9px; border-radius:6px; cursor:pointer;}
+  .recent-menu{position:absolute; top:100%; left:0; margin-top:4px; z-index:60; background:var(--card); border:1px solid var(--line); border-radius:8px; box-shadow:var(--shadow-pop); min-width:250px; max-width:340px; max-height:280px; overflow-y:auto; overscroll-behavior:contain; padding:4px;}
+  .recent-item{display:block; width:100%; border:0; background:transparent; text-align:left; font:inherit; padding:6px 9px; border-radius:6px; cursor:pointer; transition:background-color var(--dur);}
   .recent-item:hover{background:var(--accent-soft);}
+  .recent-item:focus-visible, .recent-clear:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
   .recent-item .n{font-size:12px; font-weight:600; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
   .recent-item .m{font-size:10.5px; color:var(--muted); margin-top:1px;}
   .recent-empty{padding:10px; font-size:11px; color:var(--muted); text-align:center;}
-  .recent-clear{padding:7px 9px; margin-top:4px; border-top:1px solid var(--line); border-radius:6px; cursor:pointer; color:var(--load); font-size:12px; font-weight:600; text-align:center; transition:background-color var(--dur);}
+  .recent-clear{display:block; width:100%; border:0; border-top:1px solid var(--line); background:transparent; padding:7px 9px; margin-top:4px; border-radius:6px; cursor:pointer; color:var(--load-ink); font:inherit; font-size:12px; font-weight:600; text-align:center; transition:background-color var(--dur);}
   .recent-clear:hover{background:var(--danger-soft);}
   .axis-row{display:flex; gap:5px; align-items:center;}
   .axis-input{width:74px; min-width:74px; font-size:12px; padding:0 7px;}
@@ -113,26 +120,28 @@
   .legend span{display:inline-flex; align-items:center; gap:5px;}
   .legend b{font-variant-numeric:tabular-nums;}
   .dot{width:10px; height:10px; border-radius:3px; display:inline-block;}
-  .aside{flex:0 0 330px; min-height:0; display:flex; flex-direction:column; gap:10px; overflow-y:auto; overflow-x:hidden; padding-right:2px;}
+  .aside{flex:0 0 330px; min-height:0; display:flex; flex-direction:column; gap:10px; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding-right:2px;}
   /* 统计卡固定按内容高度显示，绝不压缩（否则内容被裁掉只剩标题） */
   .aside .card{display:flex; flex-direction:column; flex:0 0 auto;}
   .aside .card.grow{flex:1 1 auto; min-height:170px;}
   .card-title{font-weight:600; font-size:12.5px; margin-bottom:8px; flex:0 0 auto; letter-spacing:.2px;}
-  .stats{display:grid; grid-template-columns:1fr 1fr; gap:7px;}
+  .stats{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px;}
   .stat{background:var(--bg); box-shadow:inset 0 0 0 1px var(--line); border-radius:8px; padding:6px 8px; min-width:0;}
+  .stat[role="button"]{cursor:pointer; transition:box-shadow var(--dur), background-color var(--dur);}
+  .stat[role="button"]:hover{background:var(--accent-soft); box-shadow:inset 0 0 0 1px var(--line-strong);}
   .stat .k{font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .stat .v{font-size:14.5px; font-weight:600; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; letter-spacing:-.2px;}
-  .stat .v.load{color:var(--load);} .stat .v.unload{color:var(--unload);}
-  .preview{flex:1 1 auto; min-height:0; overflow:auto; border:1px solid var(--line); border-radius:7px;}
+  .stat .v.load{color:var(--load-ink);} .stat .v.unload{color:var(--aux2-ink);}
+  .preview{flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; border:1px solid var(--line); border-radius:7px;}
   table{border-collapse:collapse; width:100%; font-size:12px; font-variant-numeric:tabular-nums;}
   th,td{padding:4px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap;}
   th{position:sticky; top:0; background:var(--th-bg); color:var(--muted); font-weight:600; z-index:1;}
   td.l,th.l{text-align:left;}
   .pill{font-size:10.5px; padding:1px 6px; border-radius:20px; font-weight:600;}
-  .pill.load{background:var(--danger-soft); color:var(--load);}
-  .pill.unload{background:var(--success-soft); color:var(--unload);}
-  .pill.stable{background:var(--neutral-soft); color:var(--stable);}
-  .pill.start{background:var(--accent-soft); color:var(--accent);}
+  .pill.load{background:var(--danger-soft); color:var(--load-ink);}
+  .pill.unload{background:var(--success-soft); color:var(--aux2-ink);}
+  .pill.stable{background:var(--neutral-soft); color:var(--muted);}
+  .pill.start{background:var(--accent-soft); color:var(--accent-dark);}
   .empty{color:var(--muted); text-align:center; padding:40px 10px; font-size:13px;}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
   @media (max-width:1080px){
@@ -145,18 +154,19 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#chart">跳到图表</a>
 <div id="dropzone"><div class="drop-inner"><div class="t">松开即可导入文件</div><div class="d">支持 .xlsx / .xls / .csv / .txt / .tsv，也可从 Excel 直接粘贴</div></div></div>
 <header>
   <h1>重量波动折线图分析</h1>
-  <span class="tag" id="appVer">v—</span>
-  <button type="button" class="btn ghost" id="toggleControls" style="height:26px; padding:0 10px; font-size:12px;" title="隐藏/显示下方控制栏（隐藏后图表区域更大）">隐藏控制栏 ▲</button>
+  <button type="button" class="tag" id="appVer" title="点击显示 / 隐藏拖拽日志">v—</button>
+  <button type="button" class="btn ghost" id="toggleControls" aria-controls="ctrlCard" aria-expanded="true" style="height:26px; padding:0 10px; font-size:12px;" title="隐藏/显示下方控制栏（隐藏后图表区域更大）">隐藏控制栏 ▲</button>
 </header>
 
 <div class="wrap">
   <div class="card" id="ctrlCard">
-    <div class="controls">
+    <section class="controls" aria-label="分析控件">
       <!-- 行1：数据文件 + 列卡片（时间/重量/辅助1/辅助2） -->
-      <div class="controls-row">
+      <section class="controls-row" aria-label="数据文件与列映射">
 
       <div class="grp">
         <div class="cap">数据文件</div>
@@ -166,7 +176,7 @@
           </label>
           <label class="chk"><input type="checkbox" id="hasHeader" checked /> 首行是表头</label>
           <div class="inline-set" id="sheetField" style="display:none;">
-            <span class="ilab">工作表</span><select id="sheet"></select>
+            <span class="ilab">工作表</span><select id="sheet" aria-label="工作表"></select>
           </div>
           <div class="inline-set" id="fileName" style="display:none;">
             <div class="filename" id="fileNameVal">—</div>
@@ -174,8 +184,8 @@
           <div class="inline-set">
             <div class="recent-wrap" id="recentWrap">
               <div class="axis-row">
-                <button type="button" class="btn ghost filedd" id="recentBtn" style="padding:0 10px;" title="最近打开的文件（本地缓存，点选直接加载，无需重新选文件）">▾ 最近文件</button>
-                <div class="recent-menu" id="recentMenu" style="display:none;"></div>
+                <button type="button" class="btn ghost filedd" id="recentBtn" aria-haspopup="true" aria-expanded="false" aria-controls="recentMenu" style="padding:0 10px;" title="最近打开的文件（本地缓存，点选直接加载，无需重新选文件）">▾ 最近文件</button>
+                <div class="recent-menu" id="recentMenu" aria-label="最近文件列表" style="display:none;"></div>
               </div>
             </div>
           </div>
@@ -186,50 +196,50 @@
       <!-- 列卡片：列选择与其坐标轴范围一一对应（标题色 = 曲线色） -->
       <div class="colcard" style="border-top-color:var(--stable);">
         <div class="cap" style="color:var(--muted);">时间</div>
-        <select id="timeCol"></select>
+        <select id="timeCol" aria-label="时间列"></select>
       </div>
 
       <div class="colcard" style="border-top-color:var(--accent);">
         <div class="cap" style="color:var(--accent);">重量</div>
-        <select id="weightCol"></select>
+        <select id="weightCol" aria-label="重量列"></select>
         <div class="range-cap" id="weightAxisField">重量的坐标轴范围（左轴）</div>
         <div class="range-row" id="weightAxisRow">
-          <input type="number" id="wMin" class="axis-input" placeholder="最小" />
-          <input type="number" id="wMax" class="axis-input" placeholder="最大" />
+          <input type="number" id="wMin" class="axis-input" aria-label="重量坐标轴最小值" placeholder="最小" />
+          <input type="number" id="wMax" class="axis-input" aria-label="重量坐标轴最大值" placeholder="最大" />
           <button type="button" class="btn ghost axis-reset" id="wAxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
       <div class="colcard" style="border-top-color:var(--aux1);">
-        <div class="cap" id="aux1Cap" style="color:var(--aux1);" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助1</div>
-        <select id="auxCol"></select>
+        <div class="cap" id="aux1Cap" style="color:var(--aux1-ink);" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助1</div>
+        <select id="auxCol" aria-label="辅助1列"></select>
         <div class="range-cap" id="auxAxisField" style="display:none;">辅助1的范围（右轴）</div>
         <div class="range-row" id="auxAxisRow" style="display:none;">
-          <input type="number" id="aMin" class="axis-input" placeholder="最小" />
-          <input type="number" id="aMax" class="axis-input" placeholder="最大" />
+          <input type="number" id="aMin" class="axis-input" aria-label="辅助1坐标轴最小值" placeholder="最小" />
+          <input type="number" id="aMax" class="axis-input" aria-label="辅助1坐标轴最大值" placeholder="最大" />
           <button type="button" class="btn ghost axis-reset" id="aAxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
       <div class="colcard" style="border-top-color:var(--unload);">
-        <div class="cap" id="aux2Cap" style="color:var(--unload);" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助2</div>
-        <select id="auxCol2"></select>
+        <div class="cap" id="aux2Cap" style="color:var(--aux2-ink);" title="双击可临时改名（悬浮框/轴名/图例同步更新）">辅助2</div>
+        <select id="auxCol2" aria-label="辅助2列"></select>
         <div class="range-cap" id="auxAxisField2" style="display:none;">辅助2的范围（右轴 · 绿）</div>
         <div class="range-row" id="auxAxisRow2" style="display:none;">
-          <input type="number" id="a2Min" class="axis-input" placeholder="最小" />
-          <input type="number" id="a2Max" class="axis-input" placeholder="最大" />
+          <input type="number" id="a2Min" class="axis-input" aria-label="辅助2坐标轴最小值" placeholder="最小" />
+          <input type="number" id="a2Max" class="axis-input" aria-label="辅助2坐标轴最大值" placeholder="最大" />
           <button type="button" class="btn ghost axis-reset" id="a2AxisReset" title="恢复默认（无余量）">默认</button>
         </div>
       </div>
 
-      </div>
+      </section>
       <!-- 行2：基准线 + 识别·显示 + 数据截断 -->
-      <div class="controls-row">
+      <section class="controls-row" aria-label="基准、识别与数据截断">
 
       <div class="grp" style="border-color:var(--load);">
-        <div class="cap" style="color:var(--load);">基准线</div>
+        <div class="cap" style="color:var(--load-ink);">基准线</div>
         <div class="grp-body" id="baselineField">
-          <input type="number" id="setWeight" class="axis-input" placeholder="设定重量" title="设定重量（用于计算偏差比例）" />
+          <input type="number" id="setWeight" class="axis-input" aria-label="基准设定重量" placeholder="设定重量" title="设定重量（用于计算偏差比例）" />
           <button type="button" class="btn ghost axis-reset" id="pickBaseline" title="点击后在折线图上点选基准时间">点选基准</button>
           <button type="button" class="btn ghost axis-reset" id="clearBaseline" title="关闭并清除基准">清除</button>
           <button type="button" class="btn ghost axis-reset" id="clearPin" title="清除 Shift+点击 在图上固定的全部悬浮标点（也可双击图表空白处）">清除标点</button>
@@ -239,8 +249,8 @@
       <div class="grp">
         <div class="cap">识别 · 显示</div>
         <div class="grp-body">
-          <span class="ilab">时间窗口(秒)</span><input type="number" id="windowSec" class="num-s" value="10" min="1" step="1" />
-          <span class="ilab">重量差阈值(kg)</span><input type="number" id="deltaKg" class="num-s" value="0.01" min="0" step="0.001" />
+          <span class="ilab">时间窗口(秒)</span><input type="number" id="windowSec" class="num-s" aria-label="时间窗口（秒）" value="10" min="1" step="1" />
+          <span class="ilab">重量差阈值(kg)</span><input type="number" id="deltaKg" class="num-s" aria-label="重量差阈值（kg）" value="0.01" min="0" step="0.001" />
           <label class="chk"><input type="checkbox" id="highlightStable" checked /> 平稳段</label>
           <label class="chk"><input type="checkbox" id="followZoom" checked /> 跟随放大</label>
           <label class="chk"><input type="checkbox" id="stepLine" /> 阶梯显示</label>
@@ -251,35 +261,35 @@
         <div class="cap">数据截断</div>
         <div class="grp-body">
           <button type="button" class="btn ghost axis-reset" id="truncView" title="把当前缩放窗口之外的数据全部丢弃，只保留可视区间">截取当前视图</button>
-          <span class="ilab">从</span><input type="datetime-local" id="truncStart" class="dt-s" title="截取起点（留空 = 数据头）" />
-          <span class="ilab">到</span><input type="datetime-local" id="truncEnd" class="dt-s" title="截取终点（留空 = 数据尾）" />
+          <span class="ilab">从</span><input type="datetime-local" id="truncStart" class="dt-s" aria-label="截断起始时间" title="截取起点（留空 = 数据头）" />
+          <span class="ilab">到</span><input type="datetime-local" id="truncEnd" class="dt-s" aria-label="截断结束时间" title="截取终点（留空 = 数据尾）" />
           <button type="button" class="btn ghost axis-reset" id="truncApply" title="只保留输入区间内的数据，其余丢弃">截取</button>
           <button type="button" class="btn ghost axis-reset" id="truncCancel" title="恢复全量数据">取消截断</button>
-          <span class="hint" id="truncHint" style="display:none; background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:6px; padding:3px 9px; color:var(--warn-ink);"></span>
+          <span class="hint" id="truncHint" aria-live="polite" style="display:none; background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:6px; padding:3px 9px; color:var(--warn-ink);"></span>
         </div>
       </div>
 
-      </div>
-    </div>
-    <div class="hint" id="dragLog" style="margin-top:4px; color:var(--muted); display:none;">拖拽日志：等待拖入文件…</div>
+      </section>
+    </section>
+    <div class="hint" id="dragLog" aria-live="polite" style="margin-top:4px; color:var(--muted); display:none;">拖拽日志：等待拖入文件…</div>
   </div>
 
   <main class="main">
     <div class="card chartcard">
-      <div id="chart"></div>
+      <div id="chart" tabindex="-1" aria-label="重量波动折线图" role="img"></div>
       <div id="pinTips"></div>
       <div class="legend">
-        <span id="legendWWrap"><i class="dot" style="background:var(--accent)"></i>重量（视图）：<b id="legendW" style="color:var(--ink);">—</b></span>
-        <span id="legendAux" style="display:none;"><i class="dot" style="background:var(--aux1)"></i><span id="legendAux1Label">辅助1（视图）：</span><b id="legendA" style="color:var(--ink);">—</b></span>
-        <span id="legendAux2" style="display:none;"><i class="dot" style="background:var(--unload)"></i><span id="legendAux2Label">辅助2（视图）：</span><b id="legendA2" style="color:var(--ink);">—</b></span>
-        <span><i class="dot" style="background:rgba(154,163,178,0.5)"></i>平稳段（抖动&lt;阈值）</span>
+        <span id="legendWWrap"><i class="dot" aria-hidden="true" style="background:var(--accent)"></i>重量（视图）：<b id="legendW" style="color:var(--ink);">—</b></span>
+        <span id="legendAux" style="display:none;"><i class="dot" aria-hidden="true" style="background:var(--aux1)"></i><span id="legendAux1Label">辅助1（视图）：</span><b id="legendA" style="color:var(--ink);">—</b></span>
+        <span id="legendAux2" style="display:none;"><i class="dot" aria-hidden="true" style="background:var(--unload)"></i><span id="legendAux2Label">辅助2（视图）：</span><b id="legendA2" style="color:var(--ink);">—</b></span>
+        <span><i class="dot" aria-hidden="true" style="background:rgba(154,163,178,0.5)"></i>平稳段（抖动&lt;阈值）</span>
       </div>
     </div>
 
     <aside class="aside">
       <div class="card">
         <div class="card-title">统计面板</div>
-        <div class="stats" id="stats"><div class="empty" style="padding:14px;">导入数据后显示</div></div>
+        <div class="stats" id="stats" aria-live="polite"><div class="empty" style="padding:14px;">导入数据后显示</div></div>
       </div>
       <div class="card grow">
         <div class="card-title">数据预览（前 1000 行）</div>

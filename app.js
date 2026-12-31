@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-31b';
+  var APP_VERSION = '2026-12-31c';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -1031,16 +1031,18 @@
         var d = new Date(r.time || 0);
         var when = r.lastModified ? new Date(r.lastModified).toLocaleDateString('zh-CN') + ' · ' : '';
         var cached = isNaN(d.getTime()) ? '' : pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-        return '<div class="recent-item" data-idx="' + idx + '" title="' + r.name.replace(/"/g, '&quot;') + '">'
-          + '<div class="n">' + r.name + '</div>'
-          + '<div class="m">' + kb + ' · ' + when + '缓存于 ' + cached + '</div></div>';
+        var safeName = String(r.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        return '<button type="button" class="recent-item" data-idx="' + idx + '" title="' + safeName + '">'
+          + '<div class="n">' + safeName + '</div>'
+          + '<div class="m">' + kb + ' · ' + when + '缓存于 ' + cached + '</div></button>';
       }).join('')
-        + '<div class="recent-clear" title="清空 IndexedDB 中的最近文件缓存">清除历史（' + list.length + ' 个）</div>';
+        + '<button type="button" class="recent-clear" title="清空 IndexedDB 中的最近文件缓存">清除历史（' + list.length + ' 个）</button>';
       var items = menu.querySelectorAll('.recent-item');
       for (var i = 0; i < items.length; i++) {
         (function (el) {
           el.addEventListener('click', function () {
             menu.style.display = 'none';
+            var rb = $('recentBtn'); if (rb) rb.setAttribute('aria-expanded', 'false');
             recentList(function (list2) {
               var rec = list2[+el.getAttribute('data-idx')];
               if (rec) loadFromCache(rec);
@@ -1056,6 +1058,7 @@
           if (!window.confirm('确定清除全部最近文件缓存吗？（共 ' + list.length + ' 个，清除后需重新选择文件）')) return;
           cacheClear(function () {
             menu.style.display = 'none';
+            var rb = $('recentBtn'); if (rb) rb.setAttribute('aria-expanded', 'false');
           });
         });
       }
@@ -1842,7 +1845,7 @@
       stat('单次最大波动' + suffix, s.maxMag.toFixed(3) + ' kg') +
       stat('最大重量' + suffix, s.max.toFixed(3) + ' kg') +
       stat('最小重量' + suffix, s.min.toFixed(3) + ' kg') +
-      stat(rateLabel, rateVal, '', ' data-rate-stat="1" title="点击切换单位：kg/s → kg/min → g/s" style="cursor:pointer;"');
+      stat(rateLabel, rateVal, '', ' data-rate-stat="1" role="button" tabindex="0" aria-label="点击切换变化速率单位" title="点击切换单位：kg/s → kg/min → g/s" style="cursor:pointer;"');
     if (s.points && s.count === 0) {
       html += '<div style="padding:10px 12px; margin-top:8px; background:#fff8e6; border:1px solid #ffe58f; border-radius:8px; color:#8a6d1b; font-size:12px;">当前阈值下未识别到上料/出料事件，所有点被判为平稳段（抖动&lt;阈值）。如需看到事件，请尝试<b>降低重量差阈值</b>或<b>缩小时间窗口</b>。</div>';
     }
@@ -1851,9 +1854,13 @@
     // 单位存 state.rateUnit，缩放/框选/改列等重渲染都不会重置，仅有数据范围变化时按新范围重算数值
     var rateEl = box.querySelector('[data-rate-stat]');
     if (rateEl) {
-      rateEl.addEventListener('click', function () {
+      var toggleRate = function () {
         cycleRateUnit();
         renderStats(lastStatsRange);
+      };
+      rateEl.addEventListener('click', toggleRate);
+      rateEl.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleRate(); }
       });
     }
   }
@@ -2049,13 +2056,18 @@
         e.stopPropagation();
         var menu = $('recentMenu');
         if (!menu) return;
-        if (menu.style.display === 'none') { renderRecentMenu(); menu.style.display = ''; }
+        var open = menu.style.display === 'none';
+        if (open) { renderRecentMenu(); menu.style.display = ''; }
         else menu.style.display = 'none';
+        recentBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
       });
     }
     document.addEventListener('click', function (e) {
       var menu = $('recentMenu'), wrap = $('recentWrap');
-      if (menu && wrap && menu.style.display !== 'none' && !wrap.contains(e.target)) menu.style.display = 'none';
+      if (menu && wrap && menu.style.display !== 'none' && !wrap.contains(e.target)) {
+        menu.style.display = 'none';
+        if (recentBtn) recentBtn.setAttribute('aria-expanded', 'false');
+      }
     });
     $('sheet').addEventListener('change', function (e) { loadSheet(e.target.value); });
     $('hasHeader').addEventListener('change', function (e) {
@@ -2149,7 +2161,10 @@
     var tcBtn = $('toggleControls');
     function setControlsVisible(v) {
       if (ctrlCard) ctrlCard.style.display = v ? '' : 'none';
-      if (tcBtn) tcBtn.textContent = v ? '隐藏控制栏 ▲' : '显示控制栏 ▼';
+      if (tcBtn) {
+        tcBtn.textContent = v ? '隐藏控制栏 ▲' : '显示控制栏 ▼';
+        tcBtn.setAttribute('aria-expanded', v ? 'true' : 'false');
+      }
       try { localStorage.setItem('wcControlsVisible', v ? '1' : '0'); } catch (e) { }
     }
     if (tcBtn) {
