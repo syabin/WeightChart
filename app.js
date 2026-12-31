@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-30d';
+  var APP_VERSION = '2026-12-31a';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -46,6 +46,7 @@
     aux2Name: '辅助2',  // 辅助2显示名
     trunc: null,        // {t1,t2} ms | null：数据截断窗口；激活时只保留区间内的点，其余直接丢弃
     truncTotal: null,   // 截断时的原始点数（仅用于提示展示）
+    relativeTime: false,// true = 当前数据集时间列为纯 HH:mm:ss/mm:ss，走相对时间轴（+HH:mm:ss），不绑真实日历
     windowSec: 10,
     deltaKg: 0.01,
     highlightStable: true,
@@ -314,6 +315,30 @@
   function formatTime(d) {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
       ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  // 相对时间轴：固定本地零点作基准日，时间只表达「距首点的相对偏移」，不绑真实日历。
+  // 首点 +00:00:00，跨午夜顺延后自然出现 +25:00:00 等，跨缩放/跨天打开结果完全一致。
+  var REL_EPOCH = new Date(2000, 0, 1, 0, 0, 0).getTime();
+  var DAY_MS = 86400000;
+  var REL_TIME_RE = /^(\d{1,3}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/;
+  function parseRelTimeMs(v) {
+    if (v == null) return null;
+    var s = String(v).trim().replace(/^\+/, '');
+    var m = REL_TIME_RE.exec(s);
+    if (!m) return null;
+    var h = +m[1], mi = +m[2], sec = m[3] ? +m[3] : 0;
+    if (mi >= 60 || sec >= 60) return null;
+    var ms = m[4] ? +m[4] + new Array(4 - m[4].length).join('0') : 0;
+    return ((h * 60 + mi) * 60 + sec) * 1000 + ms;
+  }
+  function formatRelOffset(ms) {
+    var off = Math.max(0, Math.round((ms - REL_EPOCH) / 1000));
+    var h = Math.floor(off / 3600), m = Math.floor((off % 3600) / 60), s = off % 60;
+    return '+' + pad(h) + ':' + pad(m) + ':' + pad(s);
+  }
+  function displayTime(ms) {
+    return ms == null || !isFinite(ms) ? '—'
+      : (state.relativeTime ? formatRelOffset(ms) : formatTime(new Date(ms)));
   }
 
   // Excel 时间序列化 / 字符串 / Date 统一解析为 Date
@@ -618,29 +643,74 @@
     }
   }
 
-  // 从 CSV 行数组解析数据（仅取所选 3 列），构建 state.parsed。改列时重复调用。
-  function loadCsvData() {
-    var lines = state.csvLines;
-    if (!lines) return;
-    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol, a2Col = state.auxCol2;
-    var start = state.hasHeader ? 1 : 0;
-    var out = [];
-    for (var i = start; i < lines.length; i++) {
-      var p = splitCsvLine(lines[i], state.csvDelimiter);
-      if (!p.length) continue;
-      var t = parseTime(p[tCol]);
-      var w = wCol >= 0 ? parseWeight(p[wCol]) : null;
-      if (t == null || (wCol >= 0 && isNaN(w))) continue;
-      var a = (aCol >= 0) ? parseWeight(p[aCol]) : null;
-      var a2 = (a2Col >= 0) ? parseWeight(p[a2Col]) : null;
+  // 统一构建 state.parsed（CSV 与 XLSX 共用）：
+  // 先探测选中时间列是否全为纯 HH:mm:ss / mm:ss → 相对时间轴；
+  // 相对模式按行序单调递增（回退即 +24h 顺延、同戳 +1ms 保序），不全局 sort；
+  // 绝对日期模式保持原有 parseTime + sort 行为。时间随所选列动态重判。
+  function buildParsedRows(getRow, start, end, tCol, wCol, aCol, a2Col) {
+    var relative = true, seen = false;
+    var offsets = [];
+    for (var i = start; i < end && relative; i++) {
+      var r0 = getRow(i);
+      if (!r0) { offsets.push(null); continue; }
+      var v0 = r0[tCol];
+      if (v0 == null || v0 === '') { offsets.push(null); continue; }
+      var off0 = parseRelTimeMs(v0);
+      if (off0 == null) { relative = false; break; }
+      offsets.push(off0); seen = true;
+    }
+    if (!seen) relative = false;
+    state.relativeTime = relative;
+    // 相对时间以首点为 +00:00:00：减去首点时钟偏移，格式化与截断输入都以此为零点
+    var baseOff = 0;
+    if (relative) {
+      for (var b = 0; b < offsets.length; b++) {
+        if (offsets[b] != null) { baseOff = offsets[b]; break; }
+      }
+    }
+
+    var out = [], lastMs = null;
+    for (var i = start; i < end; i++) {
+      var r = getRow(i);
+      if (!r) continue;
+      var ms;
+      if (relative) {
+        var off = offsets[i - start];
+        if (off == null) continue;
+        ms = REL_EPOCH + off - baseOff;
+        if (lastMs != null) {
+          if (ms < lastMs) ms += DAY_MS;         // 源文件严格按时间序：回退即跨午夜顺延
+          if (ms <= lastMs) ms = lastMs + 1;     // 同戳/残余倒退 +1ms 保序，防速率除零
+        }
+      } else {
+        var t = parseTime(r[tCol]);
+        if (t == null) continue;
+        ms = t.getTime();
+      }
+      var w = wCol >= 0 ? parseWeight(r[wCol]) : null;
+      if (wCol >= 0 && isNaN(w)) continue;
+      var a = (aCol >= 0) ? parseWeight(r[aCol]) : null;
+      var a2 = (a2Col >= 0) ? parseWeight(r[a2Col]) : null;
       out.push({
-        t: t, w: (wCol >= 0 && !isNaN(w)) ? w : null,
+        t: new Date(ms), w: (wCol >= 0 && !isNaN(w)) ? w : null,
         a: (aCol >= 0 && !isNaN(a)) ? a : null,
         a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
       });
+      if (relative) lastMs = ms;
     }
-    out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
+    if (!relative) out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
     state.parsed = applyTrunc(out);
+  }
+
+  // 从 CSV 行数组解析数据（仅取所选列），构建 state.parsed。改列时重复调用。
+  function loadCsvData() {
+    var lines = state.csvLines;
+    if (!lines) return;
+    buildParsedRows(
+      function (i) { return splitCsvLine(lines[i], state.csvDelimiter); },
+      state.hasHeader ? 1 : 0, lines.length,
+      state.timeCol, state.weightCol, state.auxCol, state.auxCol2
+    );
   }
 
   // 二分：数组内第一个时间 ≥ tms 的索引（-1 = 空数组）
@@ -693,7 +763,7 @@
       var diff = curW - bw;
       var dc = diff >= 0 ? '#e0533d' : '#2f9e6f';   // 正红负绿
       var sign = diff >= 0 ? '+' : '';
-      var rows = '<div>基准 ' + bw.toFixed(3) + ' kg<span style="color:#9aa3b2;">（' + formatTime(new Date(state.baselineTime)) + '）</span></div>';
+      var rows = '<div>基准 ' + bw.toFixed(3) + ' kg<span style="color:#9aa3b2;">（' + displayTime(state.baselineTime) + '）</span></div>';
       if (state.setWeight != null && !isNaN(state.setWeight) && state.setWeight !== 0) {
         var gap = Math.abs(diff) - state.setWeight;
         var gsign = gap >= 0 ? '+' : '';
@@ -762,7 +832,7 @@
         var a2i = nearestIdxInArr(state.auxData2, state.pins[k].t);
         if (a2i >= 0 && state.auxData2[a2i][1] != null && !isNaN(state.auxData2[a2i][1])) a2Val = (+state.auxData2[a2i][1]).toFixed(3);
       }
-      var time = formatTime(new Date(state.pins[k].t));
+      var time = displayTime(state.pins[k].t);
       html += '<div class="pin-tip">' +
         '<div class="cap">📌 标点' + (state.pins.length > 1 ? ' ' + (k + 1) : '') + ' · ' + time + '</div>' +
         tipBodyHtml(time, wVal, aVal, a2Val) +
@@ -827,14 +897,39 @@
     updateTruncHint();
     updateAll(false);
   }
+  // 按时间模式切换截断输入框：相对时间用 HH:mm:ss 文本，绝对日期沿用 datetime-local
+  function syncTruncInputs() {
+    var s = $('truncStart'), e = $('truncEnd');
+    if (!s || !e) return;
+    var rel = state.relativeTime;
+    var want = rel ? 'text' : 'datetime-local';
+    if (s.type !== want) {
+      s.type = want; e.type = want;
+      s.value = ''; e.value = '';
+    }
+    if (rel) {
+      s.placeholder = '00:00:00'; e.placeholder = '00:00:00';
+      s.title = '截取起点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据头）';
+      e.title = '截取终点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据尾）';
+    } else {
+      s.placeholder = ''; e.placeholder = '';
+      s.title = '截取起点（留空 = 数据头）';
+      e.title = '截取终点（留空 = 数据尾）';
+    }
+  }
+  function parseTruncRel(s) {
+    var off = parseRelTimeMs(s);
+    return off == null ? NaN : REL_EPOCH + off;
+  }
   function updateTruncHint() {
+    syncTruncInputs();
     var el = $('truncHint');
     if (!el) return;
     if (!state.trunc) { el.style.display = 'none'; el.innerHTML = ''; return; }
     var kept = state.parsed.length;
     // 紧凑文案：显示在「数据截断」组内，不再独占一行
     el.innerHTML = '<b style="color:#e0533d;">✂ 已截断</b> ' +
-      formatTime(new Date(state.trunc.t1)) + ' ~ ' + formatTime(new Date(state.trunc.t2)) +
+      displayTime(state.trunc.t1) + ' ~ ' + displayTime(state.trunc.t2) +
       ' · 保留 <b>' + kept.toLocaleString() + '</b>/' +
       (state.truncTotal != null ? state.truncTotal.toLocaleString() : '—') + ' 点';
     el.style.display = '';
@@ -1047,25 +1142,11 @@
 
   function parseData() {
     var rows = state.rows;
-    var tCol = state.timeCol, wCol = state.weightCol, aCol = state.auxCol, a2Col = state.auxCol2;
-    var start = state.hasHeader ? 1 : 0;
-    var out = [];
-    for (var i = start; i < rows.length; i++) {
-      var r = rows[i];
-      if (!r) continue;
-      var t = parseTime(r[tCol]);
-      var w = wCol >= 0 ? parseWeight(r[wCol]) : null;
-      if (t == null || (wCol >= 0 && isNaN(w))) continue;
-      var a = (aCol >= 0) ? parseWeight(r[aCol]) : null;
-      var a2 = (a2Col >= 0) ? parseWeight(r[a2Col]) : null;
-      out.push({
-        t: t, w: (wCol >= 0 && !isNaN(w)) ? w : null,
-        a: (aCol >= 0 && !isNaN(a)) ? a : null,
-        a2: (a2Col >= 0 && !isNaN(a2)) ? a2 : null
-      });
-    }
-    out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
-    state.parsed = applyTrunc(out);
+    buildParsedRows(
+      function (i) { return rows[i]; },
+      state.hasHeader ? 1 : 0, rows.length,
+      state.timeCol, state.weightCol, state.auxCol, state.auxCol2
+    );
   }
 
   // 窗口波动(range-window)检测 + 事件段聚合
@@ -1099,7 +1180,7 @@
       var from = run.type === 'load' ? run.minW : run.maxW;
       var to = run.type === 'load' ? run.maxW : run.minW;
       runs.push({
-        type: run.type, t: run.startT,
+        type: run.type, t: run.startT, endT: run.endT,
         from: from, to: to,
         mag: run.maxW - run.minW
       });
@@ -1180,6 +1261,23 @@
       maxMag: events.length ? arrMaxMag(events) : 0,
       points: n
     };
+  }
+
+  // 视图内事件判定：从视图起点往前多取 windowSec 秒作热启动上下文，
+  // 保证视图内每个点的 [t-T,t] 窗口完整，事件/平稳标签与全量分析一致、不随缩放漂移。
+  // 只汇总与视图有交集的事件段；offset = 视图起点在 ctx 中的下标偏移（供预览表取标签）。
+  function analyzeViewRange(range, sIdx, eIdx) {
+    var parsed = state.parsed;
+    var ctxIdx = range ? nearestIdxIn(parsed, range[0] - state.windowSec * 1000) : 0;
+    if (ctxIdx < 0) ctxIdx = 0;
+    if (ctxIdx > sIdx) ctxIdx = sIdx;
+    var res = analyzeData(parsed.slice(ctxIdx, eIdx + 1));
+    var fromT = range ? range[0] : -Infinity;
+    var toT = range ? range[1] : Infinity;
+    var events = res.events.filter(function (e) {
+      return e.t <= toT && (e.endT == null || e.endT >= fromT);
+    });
+    return { res: res, events: events, offset: sIdx - ctxIdx };
   }
 
   function compute() {
@@ -1486,7 +1584,7 @@
           for (var pi = 0; pi < params.length; pi++) {
             if (params[pi].value && params[pi].value[1] != null && !isNaN(params[pi].value[1])) { p = params[pi]; break; }
           }
-          var time = formatTime(new Date(p.value[0]));
+          var time = displayTime(p.value[0]);
           // 固定行：时间 / 重量 / 辅助1 / 辅助2，无对应数据则该值显示 —
           var aux1Nm = state.aux1Name || '辅助1';
           var aux2Nm = state.aux2Name || '辅助2';
@@ -1555,7 +1653,9 @@
         nameLocation: 'middle',
         nameGap: 34,
         axisLine: { lineStyle: { color: '#c7cedb' } },
-        axisLabel: { color: '#6b7686' }
+        axisLabel: state.relativeTime
+          ? { color: '#6b7686', formatter: function (v) { return formatRelOffset(+v); } }
+          : { color: '#6b7686' }
       },
       yAxis: (function () {
         // y 轴动态构建：重量(左，仅 wActive) + 辅助1(右,橙) + 辅助2(右偏移,绿)
@@ -1709,16 +1809,17 @@
   function renderStats(range) {
     var box = $('stats');
     if (state.weightCol < 0) { box.innerHTML = '<div class="empty" style="padding:18px;">未选择重量列</div>'; return; }
-    var s;
+    var s, viewData;
     if (range && state.parsed.length) {
-      // 二分定位视图起止索引，仅取子集分析（防全量遍历卡顿）
+      // 二分定位视图起止索引，仅取子集分析（防全量遍历卡顿）；
+      // 事件判定带 windowSec 前置上下文，只汇总视图内的事件段，保证标签不随缩放漂移
       var sIdx = nearestIdxIn(state.parsed, range[0]);
       var eIdx = nearestIdxIn(state.parsed, range[1]);
       if (sIdx < 0) sIdx = 0;
       if (eIdx < 0) eIdx = state.parsed.length - 1;
-      var viewData = state.parsed.slice(sIdx, eIdx + 1);
-      var res = analyzeData(viewData);
-      s = calcStats(viewData, res.events);
+      viewData = state.parsed.slice(sIdx, eIdx + 1);
+      var av = analyzeViewRange(range, sIdx, eIdx);
+      s = calcStats(viewData, av.events);
     } else {
       s = state.stats;
     }
@@ -1805,16 +1906,17 @@
     if (!rows.length) { box.innerHTML = '<div class="empty" style="padding:24px;">无有效数据</div>'; return; }
 
     var limit = 1000;
-    var viewData = [], viewIdx = [];
+    var viewData = [], viewIdx = [], sIdx = 0, eIdx = 0;
     if (range) {
-      // 二分定位起点，仅取该范围内前 limit 行（不建全量数组），analyzeData 只处理 ≤limit 行
-      var sIdx = nearestIdxIn(rows, range[0]);
+      // 二分定位起点，仅取该范围内前 limit 行（不建全量数组）
+      sIdx = nearestIdxIn(rows, range[0]);
       if (sIdx < 0) sIdx = 0;
       for (var i = sIdx; i < rows.length; i++) {
         var tms = rows[i].t.getTime();
         if (tms > range[1]) break;
         if (viewData.length < limit) { viewData.push(rows[i]); viewIdx.push(i); }
       }
+      eIdx = viewIdx.length ? viewIdx[viewIdx.length - 1] : sIdx;
     } else {
       for (var j = 0; j < rows.length && j < limit; j++) { viewData.push(rows[j]); viewIdx.push(j); }
     }
@@ -1824,17 +1926,19 @@
       return;
     }
 
-    // 在当前视图内重新计算事件/平稳标记，保证与统计面板一致（仅 ≤limit 行，安全）
-    var viewRes = state.weightCol < 0 ? null : analyzeData(viewData);
+    // 与统计面板共用带前置上下文的判定，保证预览行标记与事件统计一致
+    var av = state.weightCol < 0 ? null : analyzeViewRange(range, sIdx, eIdx);
+    var viewRes = av ? av.res : null;
+    var off = av ? av.offset : 0;
 
     var html = '<table><thead><tr><th class="l">#</th><th class="l">时间</th><th>重量(kg)</th><th class="l">标记</th></tr></thead><tbody>';
     for (var k = 0; k < viewData.length; k++) {
       var idx = viewIdx[k];
       var role, cls;
-      if (viewRes && viewRes.isEvent[k]) { role = viewRes.eventType[k] === 'load' ? '上料' : '出料'; cls = viewRes.eventType[k]; }
-      else if (viewRes && viewRes.stableFlags[k]) { role = '平稳'; cls = 'stable'; }
+      if (viewRes && viewRes.isEvent[k + off]) { role = viewRes.eventType[k + off] === 'load' ? '上料' : '出料'; cls = viewRes.eventType[k + off]; }
+      else if (viewRes && viewRes.stableFlags[k + off]) { role = '平稳'; cls = 'stable'; }
       else { role = viewRes ? '起点' : '—'; cls = viewRes ? 'start' : 'stable'; }
-      html += '<tr><td class="l">' + (idx + 1) + '</td><td class="l">' + formatTime(viewData[k].t) +
+      html += '<tr><td class="l">' + (idx + 1) + '</td><td class="l">' + displayTime(viewData[k].t.getTime()) +
         '</td><td>' + (viewData[k].w != null ? viewData[k].w.toFixed(3) : '—') + '</td><td class="l"><span class="pill ' + cls + '">' + role + '</span></td></tr>';
     }
     html += '</tbody></table>';
@@ -2025,8 +2129,9 @@
     $('truncApply').addEventListener('click', function () {
       if (!state.parsed.length) return;
       var sv = $('truncStart').value, ev = $('truncEnd').value;
-      var t1 = sv ? new Date(sv).getTime() : null;
-      var t2 = ev ? new Date(ev).getTime() : null;
+      var parseT = state.relativeTime ? parseTruncRel : function (s) { return new Date(s).getTime(); };
+      var t1 = sv ? parseT(sv) : null;
+      var t2 = ev ? parseT(ev) : null;
       if (t1 == null && t2 == null) { alert('请输入起始时间或结束时间（至少填一个，留空一侧表示保留到数据头/尾）'); return; }
       if ((t1 != null && isNaN(t1)) || (t2 != null && isNaN(t2))) { alert('时间格式无效'); return; }
       doTruncate(t1, t2);
