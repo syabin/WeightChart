@@ -100,6 +100,7 @@
   .recent-clear:hover{background:var(--danger-soft);}
   .axis-row{display:flex; gap:5px; align-items:center;}
   .axis-input{width:74px; min-width:74px; font-size:12px; padding:0 7px;}
+  #timeFmt{width:100%; min-width:0; font-size:11.5px; padding:0 7px;}
   .axis-reset{height:28px; padding:0 10px; font-size:12px;}
   .axis-input.axis-bad{border-color:var(--load); box-shadow:0 0 0 2px var(--danger-soft); color:var(--load); font-weight:600;}
   /* 拖拽浮层 */
@@ -197,6 +198,14 @@
       <div class="colcard" style="border-top-color:var(--stable);">
         <div class="cap" style="color:var(--muted);">时间</div>
         <select id="timeCol" aria-label="时间列"></select>
+        <div class="range-cap">非标时间修复</div>
+        <div class="range-row">
+          <select id="timeFmt" class="axis-input" aria-label="非标日期顺序" title="自动识别 31/12/2026 9.32.37 AM 等非标时间；日期均 ≤12 有歧义时可手动指定">
+            <option value="auto">自动识别</option>
+            <option value="dmy">日/月/年</option>
+            <option value="mdy">月/日/年</option>
+          </select>
+        </div>
       </div>
 
       <div class="colcard" style="border-top-color:var(--accent);">

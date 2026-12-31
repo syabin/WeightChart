@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-31c';
+  var APP_VERSION = '2026-12-31d';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -47,6 +47,8 @@
     trunc: null,        // {t1,t2} ms | null：数据截断窗口；激活时只保留区间内的点，其余直接丢弃
     truncTotal: null,   // 截断时的原始点数（仅用于提示展示）
     relativeTime: false,// true = 当前数据集时间列为纯 HH:mm:ss/mm:ss，走相对时间轴（+HH:mm:ss），不绑真实日历
+    dateOrder: 'auto',  // 'auto' | 'dmy' | 'mdy'：非标日期顺序（自动按列内 >12 的段推断，默认日/月/年）
+    nonStdFixed: 0,     // 本次解析中自动修复的非标时间行数（仅用于拖拽日志诊断）
     windowSec: 10,
     deltaKg: 0.01,
     highlightStable: true,
@@ -341,8 +343,49 @@
       : (state.relativeTime ? formatRelOffset(ms) : formatTime(new Date(ms)));
   }
 
+  // 非标时间自动修复：31/12/2026 9.32.37 AM、12/31/2026 09:32:37 PM、2026-12-31 9.32.37 等
+  // 兼容 . / - 分隔的日期与时.分.秒、AM/PM 12 小时制、可选毫秒；dmy=true 按日/月/年，false 按月/日/年
+  var NONSTD_RE = /^(\d{1,4})[\/\-.](\d{1,2})[\/\-.](\d{1,4})(?:[ T]+(\d{1,2})[.:](\d{1,2})(?:[.:](\d{1,2})(?:[.](\d{1,3}))?)?\s*(AM|PM|am|pm)?)?$/;
+  function parseNonStdTime(s, dmy) {
+    var m = NONSTD_RE.exec(s);
+    if (!m) return null;
+    var p1 = +m[1], p2 = +m[2], p3 = +m[3], y, mo, d;
+    if (p1 >= 1000) { y = p1; mo = p2; d = p3; }
+    else if (p3 >= 1000) {
+      y = p3;
+      if (dmy === false) { mo = p1; d = p2; }
+      else { mo = p2; d = p1; }
+    } else return null;
+    if (y < 100) y += (y < 70 ? 2000 : 1900);
+    var h = m[4] ? +m[4] : 0, mi = m[5] ? +m[5] : 0, sec = m[6] ? +m[6] : 0;
+    var ms = m[7] ? +m[7] + new Array(4 - m[7].length).join('0') : 0;
+    var ap = m[8];
+    if (ap) {
+      if (h < 1 || h > 12) return null;
+      if (ap.toUpperCase() === 'AM') { if (h === 12) h = 0; }
+      else if (h !== 12) h += 12;
+    }
+    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 59) return null;
+    var dt = new Date(y, mo - 1, d, h, mi, sec, ms);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return dt;
+  }
+
+  // 从整列抽样推断日/月顺序：出现第一段 >12 即 DMY，第二段 >12 即 MDY；全 ≤12 时默认 DMY
+  function detectDateOrder(getRow, start, end, tCol) {
+    for (var i = start; i < end && i < start + 300; i++) {
+      var r = getRow(i);
+      if (!r || r[tCol] == null) continue;
+      var m = NONSTD_RE.exec(String(r[tCol]).trim());
+      if (!m) continue;
+      if (+m[1] > 12) return true;
+      if (+m[2] > 12) return false;
+    }
+    return true;
+  }
+
   // Excel 时间序列化 / 字符串 / Date 统一解析为 Date
-  function parseTime(v) {
+  function parseTime(v, dmy) {
     if (v == null || v === '') return null;
     if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
     if (typeof v === 'number') {
@@ -353,6 +396,9 @@
     }
     if (typeof v === 'string') {
       var s = v.trim();
+      // 非标格式优先于 Date 构造，避免引擎按美式 MDY 误读
+      var ns = parseNonStdTime(s, dmy !== false);
+      if (ns) return ns;
       var d2 = new Date(s);
       if (!isNaN(d2.getTime())) return d2;
       var m = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?$/.exec(s);
@@ -657,6 +703,10 @@
     }
     if (!seen) relative = false;
     state.relativeTime = relative;
+    var dmy = state.dateOrder === 'mdy' ? false
+            : state.dateOrder === 'dmy' ? true
+            : detectDateOrder(getRow, start, end, tCol);
+    state.nonStdFixed = 0;
     // 相对时间以首点为 +00:00:00：减去首点时钟偏移，格式化与截断输入都以此为零点
     var baseOff = 0;
     if (relative) {
@@ -679,8 +729,10 @@
           if (ms <= lastMs) ms = lastMs + 1;     // 同戳/残余倒退 +1ms 保序，防速率除零
         }
       } else {
-        var t = parseTime(r[tCol]);
+        var rawT = r[tCol];
+        var t = parseTime(rawT, dmy);
         if (t == null) continue;
+        if (typeof rawT === 'string' && NONSTD_RE.test(rawT.trim())) state.nonStdFixed++;
         ms = t.getTime();
       }
       var w = wCol >= 0 ? parseWeight(r[wCol]) : null;
@@ -695,6 +747,9 @@
       if (relative) lastMs = ms;
     }
     if (!relative) out.sort(function (a, b) { return a.t.getTime() - b.t.getTime(); });
+    if (!relative && state.nonStdFixed > 0) {
+      logDrag('✓ 已自动修复 ' + state.nonStdFixed + ' 行非标时间（' + (dmy ? '日/月/年' : '月/日/年') + '）');
+    }
     state.parsed = applyTrunc(out);
   }
 
@@ -2087,6 +2142,11 @@
       updateAll();
     });
     $('timeCol').addEventListener('change', function (e) { state.timeCol = +e.target.value; updateAll(); });
+    // 非标时间日期顺序：自动识别（默认）/ 手动日-月-年 / 手动月-日-年
+    $('timeFmt').addEventListener('change', function (e) {
+      state.dateOrder = e.target.value;
+      updateAll();
+    });
     // 重量列切换：时间轴不变，保留当前缩放窗口，不让视图跳回全量
     $('weightCol').addEventListener('change', function (e) { state.weightCol = +e.target.value; updateAll(true); });
     $('auxCol').addEventListener('change', function (e) {
