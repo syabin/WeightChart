@@ -11,7 +11,6 @@
     --load:#e0533d; --load-ink:#c0392b; --unload:#2f9e6f; --aux2-ink:#237a55;
     --stable:#9aa3b2; --aux1:#ff7a1a; --aux1-ink:#b85408; --pin:#7b61ff;
     --danger-soft:#fdeae6; --success-soft:#e6f5ee; --neutral-soft:#eef1f6; --th-bg:#f0f3f9;
-    --warn-bg:#fff8e6; --warn-line:#ffe58f; --warn-ink:#8a6d1b;
     --shadow-sm:0 1px 2px rgba(31,39,51,.04);
     --shadow-pop:0 8px 24px rgba(31,39,51,.14);
     --dur:140ms; --press:150ms; --ease-out:cubic-bezier(0.2, 0, 0, 1);
@@ -275,7 +274,6 @@
           <span class="ilab">到</span><input type="datetime-local" id="truncEnd" class="dt-s" aria-label="截断结束时间" title="截取终点（留空 = 数据尾）" />
           <button type="button" class="btn ghost axis-reset" id="truncApply" title="只保留输入区间内的数据，其余丢弃">截取</button>
           <button type="button" class="btn ghost axis-reset" id="truncCancel" title="恢复全量数据">取消截断</button>
-          <span class="hint" id="truncHint" aria-live="polite" style="display:none; background:var(--warn-bg); border:1px solid var(--warn-line); border-radius:6px; padding:3px 9px; color:var(--warn-ink);"></span>
         </div>
       </div>
 

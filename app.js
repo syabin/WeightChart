@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-31f';
+  var APP_VERSION = '2026-12-31g';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -673,7 +673,7 @@
       state.trunc = null;        // 新数据集：截断状态一并清空
       state.truncTotal = null;
       state.pins = [];           // 新数据集：固定标点一并清空
-      updateTruncHint();
+      syncTruncInputs(true);
       logDrag('✓ 解析完成：' + name + '（分隔符：' + delimName(delim) + '，' + lines.length + ' 行）');
       updateAll();
     } catch (err) {
@@ -942,45 +942,46 @@
     if (!state.trunc) return;
     state.trunc = null;
     state.truncTotal = null;
-    updateTruncHint();
+    syncTruncInputs(true);
     updateAll(false);
   }
-  // 按时间模式切换截断输入框：相对时间用 HH:mm:ss 文本，绝对日期沿用 datetime-local
-  function syncTruncInputs() {
+  // 按时间模式切换截断输入框；截断后的实际起止时间直接回填到「从 / 到」格子，不另设提示条占用布局
+  function syncTruncInputs(clear) {
     var s = $('truncStart'), e = $('truncEnd');
     if (!s || !e) return;
     var rel = state.relativeTime;
     var want = rel ? 'text' : 'datetime-local';
     if (s.type !== want) {
       s.type = want; e.type = want;
-      s.value = ''; e.value = '';
+      clear = true;
     }
+    var b1, b2;
     if (rel) {
       s.placeholder = '00:00:00'; e.placeholder = '00:00:00';
-      s.title = '截取起点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据头）';
-      e.title = '截取终点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据尾）';
+      b1 = '截取起点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据头）';
+      b2 = '截取终点（相对时间 HH:mm:ss 或 mm:ss，留空 = 数据尾）';
     } else {
       s.placeholder = ''; e.placeholder = '';
-      s.title = '截取起点（留空 = 数据头）';
-      e.title = '截取终点（留空 = 数据尾）';
+      b1 = '截取起点（留空 = 数据头）';
+      b2 = '截取终点（留空 = 数据尾）';
+    }
+    s.title = b1; e.title = b2;
+    if (clear) { s.value = ''; e.value = ''; }
+    if (state.trunc) {
+      var v1 = rel ? formatRelOffset(state.trunc.t1) : formatTime(new Date(state.trunc.t1)).replace(' ', 'T');
+      var v2 = rel ? formatRelOffset(state.trunc.t2) : formatTime(new Date(state.trunc.t2)).replace(' ', 'T');
+      if (s.value !== v1) s.value = v1;
+      if (e.value !== v2) e.value = v2;
+      // 保留点数写入悬浮提示，不占主界面布局
+      var detail = '（已截断 ' + displayTime(state.trunc.t1) + ' ~ ' + displayTime(state.trunc.t2) +
+        ' · 保留 ' + state.parsed.length.toLocaleString() +
+        (state.truncTotal != null ? '/' + state.truncTotal.toLocaleString() : '') + ' 点）';
+      s.title += detail; e.title += detail;
     }
   }
   function parseTruncRel(s) {
     var off = parseRelTimeMs(s);
     return off == null ? NaN : REL_EPOCH + off;
-  }
-  function updateTruncHint() {
-    syncTruncInputs();
-    var el = $('truncHint');
-    if (!el) return;
-    if (!state.trunc) { el.style.display = 'none'; el.innerHTML = ''; return; }
-    var kept = state.parsed.length;
-    // 紧凑文案：显示在「数据截断」组内，不再独占一行
-    el.innerHTML = '<b style="color:#e0533d;">✂ 已截断</b> ' +
-      displayTime(state.trunc.t1) + ' ~ ' + displayTime(state.trunc.t2) +
-      ' · 保留 <b>' + kept.toLocaleString() + '</b>/' +
-      (state.truncTotal != null ? state.truncTotal.toLocaleString() : '—') + ' 点';
-    el.style.display = '';
   }
   // 取点用：时间上离 tms 最近的点索引（替代 O(n) 线性扫描）
   function nearestIndexByTime(tms) {
@@ -1149,7 +1150,7 @@
     state.trunc = null;          // 新数据集：截断状态一并清空
     state.truncTotal = null;
     state.pins = [];             // 新数据集：固定标点一并清空
-    updateTruncHint();
+    syncTruncInputs(true);
 
     updateAll();
   }
@@ -1998,7 +1999,7 @@
     var range = state.followZoom ? getCurrentRange() : null;
     renderStats(range);
     renderPreview(range);
-    updateTruncHint();
+    syncTruncInputs();
   }
 
   // ---------- 坐标轴手动 min/max ----------
