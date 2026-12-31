@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-31e';
+  var APP_VERSION = '2026-12-31f';
 
   // ---------- 拖拽诊断日志（页面回显，便于定位「拖了没反应」）----------
   // 平时隐藏；出现 ✗ 类异常时自动现身；也可以点标题旁版本徽标手动开合。
@@ -37,7 +37,7 @@
   var state = {
     workbook: null,
     rows: [],            // 当前工作表原始二维数组（含/不含表头行）
-    hasHeader: false,
+    hasHeader: true,
     timeCol: 0,
     weightCol: 1,
     auxCol: -1,         // -1 = 未启用
@@ -651,11 +651,9 @@
       var scan = Math.min(lines.length, 1000);
       for (var i = 1; i < scan; i++) { var cnt = splitCsvLine(lines[i], delim).length; if (cnt > cc) cc = cnt; }
       state.colCount = cc;
-      var t0 = parseTime(header[0]);
-      var w0 = parseWeight(header[1]);
-      var guessHeader = (t0 == null && isNaN(w0));
-      state.hasHeader = guessHeader;
-      state.header = guessHeader ? header : null;
+      // 重新导入时保留用户当前的「首行是表头」状态，不自动覆盖
+      state.hasHeader = $('hasHeader').checked;
+      state.header = state.hasHeader ? header : null;
       state.csvLines = lines;
       state.source = 'csv';
       state.workbook = null;
@@ -666,7 +664,6 @@
       state.showBaseLine = false;
       state.baselineTime = null;
       disablePick();
-      $('hasHeader').checked = guessHeader;
       buildColumnSelectors();
       $('timeCol').value = String(state.timeCol);
       $('weightCol').value = String(state.weightCol);
@@ -1133,14 +1130,8 @@
     state.colCount = cc;
     state.source = 'xlsx';
     state.csvLines = null;
-    if (rows.length) {
-      var t0 = parseTime(rows[0][0]);
-      var w0 = parseWeight(rows[0][1]);
-      var guessHeader = (t0 == null && isNaN(w0)) && cc >= 2;
-      $('hasHeader').checked = guessHeader;
-      state.hasHeader = guessHeader;
-    }
-    // 表头行必须在 hasHeader 自动识别之后提取（勾选状态才与 header 一致）
+    // 重新导入 / 切换工作表时保留用户当前的「首行是表头」状态，不自动覆盖
+    state.hasHeader = $('hasHeader').checked;
     state.header = state.hasHeader ? (rows[0] || null) : null;
 
     buildColumnSelectors();
